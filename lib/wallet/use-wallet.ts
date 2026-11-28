@@ -26,17 +26,25 @@ export function useWallet(active: boolean) {
   const [metadata, setMetadata] = useState<CircleRecord | null>(null);
   const [activity, setActivity] = useState<IndexedEvent[]>([]);
   const [freshAt, setFreshAt] = useState(0);
+  const [readError, setReadError] = useState('');
+  const [listError, setListError] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [phase, setPhase] = useState<'idle' | 'preparing' | 'signing' | 'confirming' | 'checking'>('idle');
+  const refreshVersion = useRef(0);
   const history = useRef<Submission[]>([]);
   const selectedRef = useRef(selected);
   const updateHistory = useCallback((change: (items: Submission[]) => Submission[]) => {
     const next = change(history.current).slice(0, 100);
     // Persist before broadcasting, so a page close cannot silently lose a payment.
-    localStorage.setItem(historyKey, JSON.stringify(next));
+    try { localStorage.setItem(historyKey, JSON.stringify(next)); }
+    catch { throw new Error('Browser storage is unavailable. Enable storage for this site before making payments, and check Activity for any transaction already submitted.'); }
     history.current = next; setTransactions(next);
   }, []);
   const selectCircle = useCallback((id: string) => {
+    if (id === selectedRef.current) return;
     selectedRef.current = id; setSelected(id); setCircle(null); setMetadata(null); setActivity([]); lastLedger.current = 0; setFreshAt(0);
-    const url = new URL(window.location.href); url.searchParams.set('circle', id); window.history.replaceState(null, '', url);
+    const url = new URL(window.location.href); url.searchParams.set('circle', id);
+    if (url.href !== window.location.href) window.history.pushState(null, '', url);
   }, []);
   const lock = useRef(false);
   const generation = useRef(0);
@@ -44,13 +52,17 @@ export function useWallet(active: boolean) {
 
   const refresh = useCallback(async () => {
     const id = selectedRef.current;
-    try {
-      const result = await fetchCircle(id);
-      if (id === selectedRef.current && result.ledger >= lastLedger.current) { lastLedger.current = result.ledger; setCircle(result.circle); setMetadata(result.metadata); setFreshAt(Date.now()); }
-      const [list, events] = await Promise.all([fetchCircles(), fetchActivity(id)]);
-      setCircles(list); if (id === selectedRef.current) setActivity(events);
-    }
-    catch (error) { setError(message(error)); }
+    const version = ++refreshVersion.current;
+    const current = () => version === refreshVersion.current && id === selectedRef.current;
+    setRefreshing(true);
+    await Promise.allSettled([
+      fetchCircle(id).then(result => {
+        if (current() && result.ledger >= lastLedger.current) { lastLedger.current = result.ledger; setCircle(result.circle); setMetadata(result.metadata); setFreshAt(Date.now()); setReadError(''); }
+      }).catch(error => { if (current()) setReadError(message(error)); }),
+      fetchCircles().then(list => { if (current()) { setCircles(list); setListError(''); } }).catch(error => { if (current()) setListError(message(error)); }),
+      fetchActivity(id).then(events => { if (current()) setActivity(events); }).catch(() => { /* Activity failure must not block payments or the circle list. */ }),
+    ]);
+    if (current()) setRefreshing(false);
   }, []);
 
   useEffect(() => {
@@ -66,10 +78,16 @@ export function useWallet(active: boolean) {
 
   useEffect(() => {
     try { const values = decodeHistory(localStorage.getItem(historyKey)); history.current = values; setTransactions(values); } catch { /* Signing will fail safely if persistence is unavailable. */ }
-    const id = new URL(window.location.href).searchParams.get('circle');
-    if (id && /^C[A-Z2-7]{55}$/.test(id)) selectCircle(id);
+    const restoreSelection = () => {
+      const id = new URL(window.location.href).searchParams.get('circle');
+      if (!id) selectCircle(stellarConfig.contractId);
+      else if (/^C[A-Z2-7]{55}$/.test(id)) selectCircle(id);
+      else setError('The invitation link contains an invalid circle address. Ask the sender to copy the link again.');
+    };
+    restoreSelection();
     const sync = (event: StorageEvent) => { if (event.key === historyKey) { const values = decodeHistory(event.newValue); history.current = values; setTransactions(values); } };
-    window.addEventListener('storage', sync); return () => window.removeEventListener('storage', sync);
+    window.addEventListener('storage', sync); window.addEventListener('popstate', restoreSelection);
+    return () => { window.removeEventListener('storage', sync); window.removeEventListener('popstate', restoreSelection); };
   }, [selectCircle]);
 
   // Token metadata drives display formatting; the contract is the source of truth for amounts.
@@ -117,24 +135,25 @@ export function useWallet(active: boolean) {
   };
 
   const act = async (method: Method, round?: number) => {
-    if (!address || lock.current || history.current.some(tx => tx.source === address && unresolved(tx))) return;
+    if (!address || lock.current) return;
+    if (history.current.some(tx => tx.source === address && unresolved(tx))) { setError('A previous transaction needs confirmation. Open Activity and check its status before starting another.'); return; }
     const source = address;
-    lock.current = true; setBusy(true); setError('');
+    lock.current = true; setBusy(true); setError(''); setPhase('preparing');
     try {
       const result = await submitAction(source, method, round,
-        async xdr => signWithVarial(await provider(), xdr, source),
-        (hash, context) => updateHistory(items => [{ hash, method, status: 'PENDING', ...context }, ...items]), selectedRef.current);
+        async xdr => { setPhase('signing'); return signWithVarial(await provider(), xdr, source); },
+        (hash, context) => { updateHistory(items => [{ hash, method, status: 'PENDING', ...context }, ...items]); setPhase('confirming'); }, selectedRef.current);
       updateHistory(items => items.map(tx => tx.hash === result.hash ? result : tx));
       if (result.status === 'FAILED') setError('Stellar rejected or failed the transaction. No success was recorded.');
       if (result.status === 'NOT_SUBMITTED') setError('Stellar is busy and did not accept this transaction. Try again.');
       await refresh();
     } catch (error) { setError(message(error)); }
-    finally { lock.current = false; setBusy(false); }
+    finally { lock.current = false; setBusy(false); setPhase('idle'); }
   };
 
   const recheck = useCallback(async (transaction: Submission) => {
     if (lock.current) return;
-    lock.current = true; setBusy(true); setError('');
+    lock.current = true; setBusy(true); setError(''); setPhase('checking');
     try {
       const status = await apiJson<{ status: Submission['status'] }>('/api/transactions/reconcile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(transaction) });
       const result = { ...transaction, status: status.status };
@@ -144,7 +163,7 @@ export function useWallet(active: boolean) {
       updateHistory(items => items.map(tx => tx.hash === result.hash ? result : tx));
       await refresh();
     } catch (error) { setError(message(error)); }
-    finally { lock.current = false; setBusy(false); }
+    finally { lock.current = false; setBusy(false); setPhase('idle'); }
   }, [refresh, updateHistory]);
 
   useEffect(() => {
@@ -154,21 +173,23 @@ export function useWallet(active: boolean) {
   }, [active, address, recheck]);
 
   const create = async (form: Omit<CircleForm, 'source'>) => {
-    if (!address || lock.current || history.current.some(tx => tx.source === address && unresolved(tx))) return false;
+    if (!address || lock.current) return false;
+    if (history.current.some(tx => tx.source === address && unresolved(tx))) { setError('A previous transaction needs confirmation. Open Activity and check its status before creating another circle.'); return false; }
     const source = address;
-    lock.current = true; setBusy(true); setError('');
+    lock.current = true; setBusy(true); setError(''); setPhase('preparing');
     try {
-      const result = await submitCreation({ ...form, source }, async xdr => signWithVarial(await provider(), xdr, source),
-        (hash, context) => updateHistory(items => [{ hash, method: 'create', status: 'PENDING', ...context }, ...items]));
+      const result = await submitCreation({ ...form, source }, async xdr => { setPhase('signing'); return signWithVarial(await provider(), xdr, source); },
+        (hash, context) => { updateHistory(items => [{ hash, method: 'create', status: 'PENDING', ...context }, ...items]); setPhase('confirming'); });
       updateHistory(items => items.map(tx => tx.hash === result.hash ? result : tx));
       if (result.status === 'SUCCESS' && !result.registrationPending && result.contractId) { selectCircle(result.contractId); await refresh(); return true; }
       setError(result.status === 'FAILED' ? 'Deployment failed. Check your XLM balance and retry.' : 'Deployment is awaiting confirmation. Its receipt is saved under Activity.');
     } catch (error) { setError(message(error)); }
-    finally { lock.current = false; setBusy(false); }
+    finally { lock.current = false; setBusy(false); setPhase('idle'); }
     return false;
   };
 
-  return { address, busy, error, circle, token, transactions, connect, disconnect, act, recheck, create, circles, selected, selectCircle, metadata, activity, freshAt };
+  const pending = transactions.some(tx => tx.source === address && unresolved(tx));
+  return { address, busy, error, circle, token, transactions, connect, disconnect, act, recheck, create, circles, selected, selectCircle, metadata, activity, freshAt, refresh, refreshing, readError, listError, pending, phase };
 }
 
 export type WalletSession = ReturnType<typeof useWallet>;

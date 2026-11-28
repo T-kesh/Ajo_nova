@@ -97,8 +97,7 @@ test('keeper retries blocked payouts and settles expiry, while excluding legacy 
 
 test('reconciliation never interprets a missing receipt as success or failure', async context => {
   const request = { hash: 'a'.repeat(64), source: members[0], sequence: '42', expiresAt: 1000 };
-  context.mock.method(server, 'getTransaction', async () => ({ status: 'NOT_FOUND' }));
-  context.mock.method(server, 'getLatestLedger', async () => ({ sequence: 10 }));
+  context.mock.method(server, 'getTransaction', async () => ({ status: 'NOT_FOUND', latestLedgerCloseTime: 999 }));
   context.mock.method(globalThis, 'fetch', async (url: string | URL | Request) => String(url).includes('/transactions/') ? new Response(null, { status: 404 }) : Response.json({ closed_at: new Date(999000).toISOString() }));
   assert.deepEqual(await reconcile(request), { status: 'PENDING' });
   await assert.rejects(reconcile({ ...request, source: 'bad' }), /Invalid transaction/);
@@ -106,8 +105,7 @@ test('reconciliation never interprets a missing receipt as success or failure', 
 
 test('reconciliation expires only envelopes proven unusable by ledger time and sequence', async context => {
   const request = { hash: 'a'.repeat(64), source: members[0], sequence: '42', expiresAt: 1000 };
-  context.mock.method(server, 'getTransaction', async () => ({ status: 'NOT_FOUND' }));
-  context.mock.method(server, 'getLatestLedger', async () => ({ sequence: 10 }));
+  context.mock.method(server, 'getTransaction', async () => ({ status: 'NOT_FOUND', latestLedgerCloseTime: 1001 }));
   let sequence = 41n;
   context.mock.method(server, 'getLedgerEntries', async () => ({ entries: [{ val: { type: 'account', value: { seqNum: sequence } } }] }));
   context.mock.method(globalThis, 'fetch', async (url: string | URL | Request) => {

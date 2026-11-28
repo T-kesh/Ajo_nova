@@ -3,11 +3,23 @@ import test from 'node:test';
 import { Account, Contract, Keypair, Networks, rpc, TransactionBuilder } from '@stellar/stellar-sdk';
 import { stellarConfig } from '../lib/stellar/config';
 import { buildInvocation } from '../lib/stellar/transaction';
-import { readVarial, signWithVarial, type VarialProvider } from '../lib/wallet/varial';
+import { readVarial, signWithVarial, walletRequest, type VarialProvider } from '../lib/wallet/varial';
 import { loadVarialProvider } from '../lib/wallet/provider';
-import { submitAction, validatePreparedAction, validateSignedTransaction, type Prepared } from '../lib/wallet/client';
+import { apiJson, submitAction, validatePreparedAction, validateSignedTransaction, type Prepared } from '../lib/wallet/client';
 
 const source = stellarConfig.members[0];
+
+test('wallet requests time out instead of leaving every action permanently busy', async () => {
+  await assert.rejects(walletRequest(new Promise(() => {}), 10), /Varial did not respond/);
+  assert.equal(await walletRequest(Promise.resolve('ready'), 1000), 'ready');
+});
+
+test('API failures report usable connection and response errors', async context => {
+  context.mock.method(globalThis, 'fetch', async () => new Response('<html>Unavailable</html>', { status: 503 }));
+  await assert.rejects(apiJson('/api/circles'), /unreadable response \(503\)/);
+  context.mock.method(globalThis, 'fetch', async () => { throw new Error('Failed to fetch'); });
+  await assert.rejects(apiJson('/api/circles'), /could not reach its API/);
+});
 
 test('loads actual Varial SDK methods rather than its dynamic-import wrapper', async () => {
   const actual = await loadVarialProvider();

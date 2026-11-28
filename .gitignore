@@ -9,3 +9,5 @@ contracts/target/
 contracts/**/test_snapshots/
 contracts/scripts/__pycache__/
 .data/
+test-results/
+playwright-report/

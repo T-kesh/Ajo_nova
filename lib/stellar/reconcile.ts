@@ -13,19 +13,15 @@ export async function reconcile(value: unknown) {
     !Number.isSafeInteger(body.expiresAt) || Number(body.expiresAt) <= 0) throw new ApiError(400, 'INVALID_RECEIPT', 'Invalid transaction recovery details.');
   const result = await server.getTransaction(body.hash);
   if (result.status === 'SUCCESS' || result.status === 'FAILED') return { status: result.status };
+  const close = Number(result.latestLedgerCloseTime);
+  if (!Number.isFinite(close) || close <= 0) return { status: 'UNKNOWN' };
+  if (close <= Number(body.expiresAt)) return { status: 'PENDING' };
+  const account = await lookupAccount(server, body.source);
+  if (BigInt(account.sequenceNumber()) < BigInt(body.sequence)) return { status: 'EXPIRED' };
   // Horizon retains receipts beyond RPC's short transaction retention window.
   const receipt = await fetch(`https://horizon-testnet.stellar.org/transactions/${body.hash}`, { signal: AbortSignal.timeout(15000), cache: 'no-store' });
   if (receipt.ok) { const tx = await receipt.json(); return { status: tx.successful ? 'SUCCESS' : 'FAILED' }; }
   if (receipt.status !== 404) throw new ApiError(503, 'HISTORY_UNAVAILABLE', 'Transaction history is unavailable. Keep this transaction and check again shortly.');
-  const ledger = await server.getLatestLedger();
-  // latestLedger lacks a timestamp in some SDK versions. Read its ledger header
-  // through Horizon and only use that service's confirmed close time as proof.
-  const header = await fetch(`https://horizon-testnet.stellar.org/ledgers/${ledger.sequence}`, { signal: AbortSignal.timeout(15000), cache: 'no-store' });
-  if (!header.ok) return { status: 'UNKNOWN' };
-  const close = Date.parse((await header.json()).closed_at) / 1000;
-  if (!(close > Number(body.expiresAt))) return { status: 'PENDING' };
-  const account = await lookupAccount(server, body.source);
-  if (BigInt(account.sequenceNumber()) < BigInt(body.sequence)) return { status: 'EXPIRED' };
   const history = await fetch(`https://horizon-testnet.stellar.org/accounts/${body.source}/transactions?order=desc&limit=200&include_failed=true`, { signal: AbortSignal.timeout(15000), cache: 'no-store' });
   if (history.ok) {
     const transactions = (await history.json())._embedded?.records || [];

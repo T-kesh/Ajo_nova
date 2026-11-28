@@ -230,7 +230,7 @@ button.brand { border: 0; background: transparent; padding: 0; }
 .toast-error { border-color: #7f1d1d; }
 .toast-error svg { color: var(--error); }
 .app-mobile-nav { display: none; }
-.modal-backdrop { position: fixed; z-index: 40; inset: 0; background: rgba(0,0,0,.78); display: grid; place-items: center; padding: 20px; }
+.modal-backdrop { position: fixed; z-index: 40; inset: 0; background: rgba(0,0,0,.78); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 20px; }
 .modal { width: 440px; max-width: 100%; max-height: 90vh; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: #111111; padding: 30px; position: relative; }
 .modal-close { position: absolute; right: 16px; top: 16px; width: 36px; height: 36px; border: 0; background: transparent; color: var(--secondary); display: grid; place-items: center; }
 .modal-icon { width: 48px; height: 48px; border: 1px solid var(--border); display: grid; place-items: center; color: var(--gold); margin-bottom: 20px; }
@@ -244,6 +244,13 @@ button.brand { border: 0; background: transparent; padding: 0; }
 .review-box strong { font-variant-numeric: tabular-nums; }
 .modal-note { color: var(--secondary); line-height: 1.6; font-size: 10px; margin: 0 0 14px; }
 .create-modal { width: 620px; padding: 28px 32px; border-radius: 16px; max-height: calc(100dvh - 40px); box-shadow: 0 24px 100px #0009; }
+.create-modal fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.create-modal fieldset:disabled { opacity: .65; }
+.app-notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; background: #ffd60008; border: 1px solid #ffd60026; border-radius: 8px; color: var(--secondary); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.app-notice button { flex-shrink: 0; background: transparent; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--text); }
+.invitation-share { display: block; padding: 16px; margin-bottom: 20px; color: var(--secondary); border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
+.invitation-share input { display: block; width: 100%; padding: 12px; margin: 10px 0; background: var(--elevated); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
+.invitation-share button { background: transparent; border: 0; color: var(--gold); padding: 4px 0; }
 .create-heading { display: flex; align-items: center; gap: 14px; padding-right: 28px; }
 .create-heading .modal-icon { margin: 0; flex-shrink: 0; border-radius: 12px; background: #ffd6000a; }
 .create-eyebrow { color: var(--gold); font-size: 9px; font-weight: 700; letter-spacing: 1.8px; }

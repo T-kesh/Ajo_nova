@@ -20,6 +20,19 @@ The client validates the actual prepared transaction's contract, action, member 
 
 The automated tests mock extension and RPC responses. Manual extension approval and an end-to-end transaction with funded member wallets still need to be checked in a browser. The explicit CLI smoke script signs only with the existing local demo identity, without exporting its key. Mocked browser tests never access that identity.
 
+Invitation URLs open the app and select the circle directly. Selection follows browser back/forward navigation. Circle state, the registry list and activity refresh independently, so one unavailable circle cannot hide other invitations. Read failures show a persistent retry action, and a wallet with no circles gets an explicit empty state.
+
+The create dialog can connect Varial without losing the draft. Once connected, its address populates an empty member list. During submission the draft is disabled and the dialog stays open, with distinct preparation/signing/confirmation feedback. Pending attempts expose a status check before another deployment. Wallet requests time out with recovery guidance instead of leaving controls indefinitely busy. If clipboard access is blocked, sharing reveals a selectable link.
+
+### Browser regression checks
+
+```sh
+npm run build
+npm run test:browser
+```
+
+Playwright starts the production server on port 3200 and runs 19 scenarios. Windows uses installed Microsoft Edge in a separate headless profile; other platforms use Playwright Chromium (`npx playwright install chromium` once). Set `AJONOVA_BROWSER_URL` to test an already running local build on another port. Wallet access/signing uses the actual SDK message protocol with an in-memory test key, and API/chain responses are intercepted. No test approves the user's extension, reads CLI keys or submits real transactions. Failure traces and mobile screenshots stay in ignored `test-results/`.
+
 ## Frontend display and accessibility
 
 Token amounts are formatted from base-unit decimal strings with `lib/format.ts`, using `BigInt` rather than floating point. The token code and decimals come from `/api/config`; the deployment values are used only while that request is in flight. A non-zero balance below one cent is shown as `<0.01` instead of rounding to zero.

@@ -63,7 +63,15 @@ Validation: 39 TypeScript tests and the production Next.js build passed. A live 
 
 Merged the published logo update from `origin/main`, retaining its public asset and favicon alongside the new accessible brand navigation and application metadata. Resolved the overlapping page, layout and stylesheet changes and verified the merged production build.
 
-## Create-circle dialog polish � 28 November 2026
+## Create-circle dialog polish — 28 November 2026
 
 Widened the dialog, aligned all form controls, styled wallet-address entry, grouped the three amounts, and added responsive spacing, a clear pot preview, collapsible fee details and consistent Cancel/Create actions. Deployment validation and signing are preserved. TypeScript validation passed.
+
+## Functional browser repair — 28 November 2026
+
+Reproduced four failures in a real headless Edge browser before changing behavior: invitation URLs opened the landing page, disconnected creators could not connect from their draft, an unavailable selected circle prevented loading the circle list, and viewing the current circle cleared its state without triggering a reload. Fixed each path and added back/forward selection, independent state/list/activity refreshes, persistent read errors with retry, and an explicit empty state for wallets without circles.
+
+Creation now retains the draft during wallet connection, adds the first connected address, disables draft edits/dismissal during submission, and distinguishes preparing/signing/confirmation. Pending receipts have a recovery button instead of silently blocking creation. Wallet requests have bounded timeouts, API failures have readable messages, and expiry recovery uses confirmed RPC time rather than waiting for Horizon to index the latest ledger. Activity is scoped to the connected wallet and selected circle, with unresolved attempts retained. Clipboard denial exposes a selectable invitation URL. Fixed the modal grid's intrinsic width overflowing mobile screens and locked background scrolling while dialogs are open.
+
+Verification: **41 unit tests, 19 browser scenarios, typecheck and the production build pass**. Browser scenarios exercise the installed Varial SDK bridge with a simulated wallet and chain: deployment, join, contribution, claim, payout retry, expiry refunds, rejection, wrong network, insufficient balance, receipt recovery, navigation and mobile layout. No real private keys or funds are used by this suite. A live testnet worker dry run completed without errors or chain writes. Actual extension approval, funded USDC transfers and continuous worker hosting remain separate operational checks.
 

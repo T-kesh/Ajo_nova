@@ -18,8 +18,12 @@ type Created = Prepared & { intentId: string; salt: string; nonce: string };
 type SubmittedCallback = (hash: string, context?: Partial<Submission>) => void;
 
 export async function apiJson<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(path, { ...options, signal: AbortSignal.timeout(45000), cache: 'no-store' });
-  const body = await response.json();
+  let response: Response;
+  try { response = await fetch(path, { ...options, signal: AbortSignal.timeout(45000), cache: 'no-store' }); }
+  catch { throw new Error('The app could not reach its API. Check your connection and retry. Any submitted transaction remains saved in Activity.'); }
+  let body;
+  try { body = await response.json(); }
+  catch { throw new Error(`The API returned an unreadable response (${response.status}). Refresh the app or retry shortly.`); }
   if (!response.ok) throw new Error(body.error?.message || `API request failed (${response.status}).`);
   return body as T;
 }

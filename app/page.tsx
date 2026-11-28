@@ -189,12 +189,19 @@ export default function Home() {
   const demoCollected = demoRound.confirmed * DEMO_CONTRIBUTION;
 
   useEffect(() => {
+    const openInvitation = () => { if (new URL(window.location.href).searchParams.has('circle')) setScreen('app'); };
+    openInvitation();
+    window.addEventListener('popstate', openInvitation);
+    return () => window.removeEventListener('popstate', openInvitation);
+  }, []);
+
+  useEffect(() => {
     const closeModal = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setModal(null);
+      if (event.key === 'Escape' && !wallet.busy) setModal(null);
     };
     window.addEventListener('keydown', closeModal);
     return () => window.removeEventListener('keydown', closeModal);
-  }, []);
+  }, [wallet.busy]);
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
@@ -232,7 +239,7 @@ export default function Home() {
           {toast.message}
         </div>
       )}
-      {modal && <Modal kind={modal} wallet={wallet} onClose={() => setModal(null)} onConnect={() => void connectWallet()} />}
+      {modal && <Modal kind={modal} wallet={wallet} onClose={() => { if (!wallet.busy) setModal(null); }} onConnect={() => void connectWallet()} />}
     </AppShell>;
   }
 
@@ -381,6 +388,7 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
   children: React.ReactNode;
 }) {
   const [tab, setTab] = useState<AppTab>('Overview');
+  const [invitationLink, setInvitationLink] = useState('');
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(timer); }, []);
   const [greeting] = useState(() => {
@@ -406,7 +414,7 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
   const expired = Boolean(circle && ['Forming', 'Active', 'PayoutPending'].includes(circle.status) && Number(circle.deadline) <= now / 1000);
   const claimable = address && circle ? circle.claims[address] || '0' : '0';
   const hasClaim = Boolean(address && circle && isPositiveAmount(claimable));
-  const pending = wallet.transactions.some(transaction => transaction.source === address && ['PENDING', 'UNKNOWN'].includes(transaction.status));
+  const pending = wallet.pending;
   const amount = circle?.amount ?? '0';
   const pot = scaleUnits(amount, circle?.members.length || 0);
   const collected = scaleUnits(amount, circle?.paid.length || 0);
@@ -426,7 +434,7 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
   const actionLabel = !walletConnected ? 'Connect wallet'
     : !circle ? 'Loading circle…'
     : pending ? 'Awaiting confirmation'
-    : wallet.busy ? 'Check your wallet…'
+    : wallet.busy ? (wallet.phase === 'confirming' ? 'Confirming on Stellar…' : wallet.phase === 'preparing' ? 'Preparing transaction…' : 'Check your wallet…')
     : expired ? 'Settle expired circle'
     : !member && !permissionless ? 'Not a circle member'
     : action === 'join' ? `Join · deposit ${money(circle!.deposit)}`
@@ -446,6 +454,12 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
     : status;
 
   const navigate = (next: AppTab) => { setTab(next); };
+  const copyInvitation = async (id: string) => {
+    const url = new URL(window.location.href); url.searchParams.set('circle', id);
+    try { await navigator.clipboard.writeText(url.toString()); onNotify('Invitation link copied. Only invited wallets can join.'); }
+    catch { setInvitationLink(url.toString()); }
+  };
+  const visibleTransactions = wallet.transactions.filter(tx => tx.source === address && (tx.contractId === wallet.selected || ['PENDING', 'UNKNOWN'].includes(tx.status) || tx.registrationPending));
 
   return (
     <div className="app-shell">
@@ -471,7 +485,8 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
           </div>
         </header>
         <div className="app-content">
-          {stale && <p role="status">Refreshing circle data. Payments are paused until a recent on-chain reading is available.</p>}
+          {(stale || wallet.readError) && <div className="app-notice" role="status"><span>{wallet.readError || 'Refreshing circle data. Payments need a recent on-chain reading.'}</span><button disabled={wallet.refreshing} onClick={() => void wallet.refresh()}>{wallet.refreshing ? 'Refreshing…' : 'Try again'}</button></div>}
+          {pending && <p className="app-notice">A transaction needs confirmation. Open Activity to check its status before starting another.</p>}
           {wallet.metadata?.legacy && <p>This earlier demo uses the old contract. Create a new circle to use the corrected savings flow.</p>}
           <div className="app-page-heading">
             <div><p>AJO NOVA / {tab.toUpperCase()}</p><h1 id="app-heading" tabIndex={-1}>{tab === 'Overview' ? greeting : tab === 'My circles' ? 'Your circles.' : 'Circle activity.'}</h1></div>
@@ -482,7 +497,7 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
             <>
               <section className="app-stat-grid">
                 <article><span>Confirmed contributions</span><strong>{money(collected)}</strong><small>{circle ? 'Current round, on-chain' : 'Loading on-chain state'}</small></article>
-                <article><span>Active circles</span><strong>{circle && ['Active', 'PayoutPending'].includes(circle.status) ? '01' : '00'}</strong><small>{status}</small></article>
+                <article><span>Circle status</span><strong>{status}</strong><small>Selected circle · on-chain</small></article>
                 <article><span>Round pot</span><strong>{money(pot)}</strong><small>{recipientName}</small></article>
               </section>
               <section className="app-circle-section">
@@ -526,15 +541,18 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
           {tab === 'My circles' && (
             <section className="app-circle-section">
               <div className="app-section-title"><div><h2>Registered circles</h2><p>Invitations use the wallet addresses agreed at creation.</p></div></div>
-              {wallet.circles.filter(item => !address || item.members.includes(address)).map(item => <div className="circle-list-card" key={item.id}><span className="circle-list-icon"><Users size={22} /></span><div><h3>{item.name}</h3><p>{money(item.terms.amount)} per round · {item.members.length} members</p></div><button onClick={() => { wallet.selectCircle(item.id); setTab('Overview'); }}>View <ChevronRight size={15} /></button><button onClick={() => { const url = new URL(window.location.href); url.searchParams.set('circle', item.id); void navigator.clipboard.writeText(url.toString()).then(() => onNotify('Invitation link copied. Only invited wallets can join.')).catch(() => onNotify(url.toString())); }}>Copy invitation</button></div>)}
+              {invitationLink && <label className="invitation-share">Copy this invitation link<input readOnly value={invitationLink} onFocus={event => event.currentTarget.select()} /><button onClick={() => setInvitationLink('')}>Done</button></label>}
+              {wallet.listError && <p role="alert">{wallet.listError} <button onClick={() => void wallet.refresh()}>Retry circle list</button></p>}
+              {!wallet.listError && wallet.circles.filter(item => !address || item.members.includes(address)).length === 0 && <p>{wallet.refreshing ? 'Loading your circles…' : 'This wallet has no circles yet. Create one or open an invitation link.'}</p>}
+              {wallet.circles.filter(item => !address || item.members.includes(address)).map(item => <div className="circle-list-card" key={item.id}><span className="circle-list-icon"><Users size={22} /></span><div><h3>{item.name}</h3><p>{money(item.terms.amount)} per round · {item.members.length} members</p></div><button onClick={() => { wallet.selectCircle(item.id); setTab('Overview'); }}>View <ChevronRight size={15} /></button><button onClick={() => void copyInvitation(item.id)}>Copy invitation</button></div>)}
             </section>
           )}
 
           {tab === 'Activity' && (
             <section className="activity-table">
               {wallet.activity.map(event => <div className="activity-row" key={event.id}><span className="activity-kind"><Check size={16} /></span><div><strong>{event.kind} · ledger {event.ledger}</strong><small><a href={`https://stellar.expert/explorer/testnet/tx/${event.transactionHash}`} target="_blank" rel="noreferrer">{short(event.transactionHash)}</a></small></div></div>)}
-              {wallet.transactions.length === 0 && wallet.activity.length === 0 && <p>No recorded activity yet. Confirmed events appear after the indexer runs.</p>}
-              {wallet.transactions.map(transaction => <div className="activity-row" key={transaction.hash}><span className="activity-kind">{transaction.status === 'SUCCESS' ? <Check size={16} /> : <Clock3 size={16} />}</span><div><strong>{methodLabels[transaction.method] || transaction.method} · {transaction.status}</strong><small><a href={`https://stellar.expert/explorer/testnet/tx/${transaction.hash}`} target="_blank" rel="noreferrer">{short(transaction.hash)}</a></small></div>{(['PENDING', 'UNKNOWN'].includes(transaction.status) || transaction.registrationPending) && <button disabled={wallet.busy} onClick={() => void wallet.recheck(transaction)}>Check status</button>}</div>)}
+              {visibleTransactions.length === 0 && wallet.activity.length === 0 && <p>No recorded activity yet. Confirmed events appear after the indexer runs.</p>}
+              {visibleTransactions.map(transaction => <div className="activity-row" key={transaction.hash}><span className="activity-kind">{transaction.status === 'SUCCESS' ? <Check size={16} /> : <Clock3 size={16} />}</span><div><strong>{methodLabels[transaction.method] || transaction.method} · {transaction.status}{transaction.registrationPending ? ' · Registering circle' : ''}</strong><small><a href={`https://stellar.expert/explorer/testnet/tx/${transaction.hash}`} target="_blank" rel="noreferrer">{short(transaction.hash)}</a></small></div>{(['PENDING', 'UNKNOWN'].includes(transaction.status) || transaction.registrationPending) && <button disabled={wallet.busy} onClick={() => void wallet.recheck(transaction)}>Check status</button>}</div>)}
             </section>
           )}
         </div>
@@ -563,6 +581,7 @@ function Modal({ kind, wallet, onClose, onConnect }: { kind: 'wallet' | 'create'
   const [formError, setFormError] = useState('');
   const [contribution, setContribution] = useState('50');
   const members = memberAddresses.split(/[\s,]+/).filter(Boolean);
+  useEffect(() => { if (wallet.address) setMemberAddresses(value => value.trim() ? value : wallet.address!); }, [wallet.address]);
   let estimate = '0';
   try { estimate = scaleUnits(tokenUnits(contribution), members.length); } catch { /* Validation explains incomplete values on submit. */ }
 
@@ -570,8 +589,8 @@ function Modal({ kind, wallet, onClose, onConnect }: { kind: 'wallet' | 'create'
     const previous = document.activeElement as HTMLElement | null;
     const node = dialogRef.current;
     const focusable = () => Array.from(node?.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    ) ?? []);
+      'a[href], button, input, select, textarea, summary, [tabindex]',
+    ) ?? []).filter(item => !item.matches(':disabled') && item.tabIndex >= 0 && item.getClientRects().length > 0);
     (focusable()[0] ?? node)?.focus();
     const trap = (event: KeyboardEvent) => {
       if (event.key !== 'Tab' || !node) return;
@@ -583,7 +602,9 @@ function Modal({ kind, wallet, onClose, onConnect }: { kind: 'wallet' | 'create'
       else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
     };
     document.addEventListener('keydown', trap);
-    return () => { document.removeEventListener('keydown', trap); previous?.focus(); };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', trap); document.body.style.overflow = previousOverflow; previous?.focus(); };
   }, [kind]);
 
   if (kind === 'wallet') {
@@ -602,10 +623,10 @@ function Modal({ kind, wallet, onClose, onConnect }: { kind: 'wallet' | 'create'
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
       <section ref={dialogRef} className="modal create-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-description" tabIndex={-1} onMouseDown={(event) => event.stopPropagation()}>
-        <button className="modal-close" aria-label="Close dialog" onClick={onClose}><X size={20} /></button>
+        <button className="modal-close" aria-label="Close dialog" disabled={wallet.busy} onClick={onClose}><X size={20} /></button>
         <div className="create-heading"><span className="modal-icon"><Users size={22} /></span><div><span className="create-eyebrow">STELLAR TESTNET</span><h2 id="modal-title">Create your circle</h2></div></div>
         <p id="modal-description">Bring your people together. Set the terms, then invite everyone to join.</p>
-        <form onSubmit={async event => {
+        <form aria-busy={wallet.busy} onSubmit={async event => {
           event.preventDefault(); setFormError('');
           try {
             const { parseCreateInput } = await import('../lib/stellar/creation');
@@ -614,9 +635,11 @@ function Modal({ kind, wallet, onClose, onConnect }: { kind: 'wallet' | 'create'
             if (await wallet.create(form)) onClose();
           } catch (error) { setFormError(error instanceof Error ? error.message : 'Check the circle details.'); }
         }}>
-          <label>Circle name<input required maxLength={64} value={name} onChange={event => setName(event.target.value)} placeholder="e.g. Weekend Savers" /></label>
+          <fieldset disabled={wallet.busy}>
+          <label>Circle name<input required minLength={3} maxLength={64} value={name} onChange={event => setName(event.target.value)} placeholder="e.g. Weekend Savers" /></label>
           <label>Members <span className="field-optional">{members.length} / 10</span><textarea required rows={3} spellCheck={false} autoCapitalize="off" autoCorrect="off" aria-describedby="members-help" placeholder="G… wallet address, one per line" value={memberAddresses} onChange={event => setMemberAddresses(event.target.value)} /></label>
           <small id="members-help" className="field-help">Add 2–10 wallet addresses, including yours. Their order sets the payout order.</small>
+          {wallet.address && !members.includes(wallet.address) && <p className="create-error" role="status">Include your currently connected wallet ({short(wallet.address)}) in the payout order.</p>}
           <div className="form-grid create-amounts">
             <label>Contribution ({wallet.token.code})<input required inputMode="decimal" value={contribution} onChange={(event) => setContribution(event.target.value)} /></label>
             <label>Deposit ({wallet.token.code})<input required inputMode="decimal" value={deposit} onChange={event => setDeposit(event.target.value)} /></label>
@@ -626,8 +649,14 @@ function Modal({ kind, wallet, onClose, onConnect }: { kind: 'wallet' | 'create'
           <small className="field-help">The same period applies to enrollment. Terms are fixed once created.</small>
           <div className="review-box"><span>Round pot · {members.length} members</span><strong>{formatToken(estimate, wallet.token.decimals, wallet.token.code)}</strong></div>
           <details className="create-disclosure"><summary>Fees &amp; member agreement</summary><p>Creation includes storage rent, capped at 50 test XLM. Review the actual fee in your wallet. Each member signs to join and pays their deposit. Deposits offer limited compensation and do not guarantee future contributions.</p></details>
+          </fieldset>
+          {wallet.pending && <p className="create-error" role="status">Your previous transaction is awaiting confirmation. Check its status before creating another circle.</p>}
           {(formError || wallet.error) && <p className="create-error" role="alert">{formError || wallet.error}</p>}
-          <div className="create-footer"><button type="button" className="create-cancel" disabled={wallet.busy} onClick={onClose}>Cancel</button><button className="button-gold" type="submit" disabled={!walletConnected || wallet.busy}>{!walletConnected ? 'Connect wallet first' : wallet.busy ? 'Confirm in Varial…' : 'Create circle'}<ArrowRight size={16} /></button></div>
+          <div className="create-footer"><button type="button" className="create-cancel" disabled={wallet.busy} onClick={onClose}>Cancel</button>{!walletConnected
+            ? <button className="button-gold" type="button" disabled={wallet.busy} onClick={() => void wallet.connect()}>{wallet.busy ? 'Connecting…' : 'Connect wallet first'}<Wallet size={16} /></button>
+            : wallet.pending && !wallet.busy
+              ? <button className="button-gold" type="button" onClick={() => { const tx = wallet.transactions.find(tx => tx.source === wallet.address && (['PENDING', 'UNKNOWN'].includes(tx.status) || tx.registrationPending)); if (tx) void wallet.recheck(tx); }}>Check pending transaction</button>
+              : <button className="button-gold" type="submit" disabled={wallet.busy}>{wallet.busy ? wallet.phase === 'preparing' ? 'Preparing circle…' : wallet.phase === 'confirming' ? 'Confirming on Stellar…' : wallet.phase === 'checking' ? 'Checking transaction…' : 'Confirm in Varial…' : 'Create circle'}<ArrowRight size={16} /></button>}</div>
         </form>
       </section>
     </div>
