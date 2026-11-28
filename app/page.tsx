@@ -90,15 +90,10 @@ const formatDeadline = (deadline: string) => new Date(Number(deadline) * 1000).t
 function Brand({ inverse = false, onNavigate }: { inverse?: boolean; onNavigate?: () => void }) {
   const content = (
     <>
-      <span className="brand-symbol" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </span>
-      <span>AjoNova</span>
+      <img src="/ajonova-logo.jpeg" alt="AjoNova" width={56} height={56} />
     </>
   );
-  const className = `brand ${inverse ? 'brand-inverse' : ''}`;
+  const className = `brand brand-logo ${inverse ? 'brand-inverse' : ''}`;
   if (onNavigate) return <button type="button" className={className} onClick={onNavigate} aria-label="AjoNova home">{content}</button>;
   return <a className={className} href="#" aria-label="AjoNova home">{content}</a>;
 }

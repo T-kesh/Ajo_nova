@@ -58,3 +58,7 @@ Implemented the remaining audit items in sequence:
 4. SQLite stores immutable metadata, creation intents, deduplicated events, cursors, keeper leases and maintenance timestamps. The separate CLI worker retries payouts, settles expiry, renews TTL, restores archived storage and indexes events. Retention gaps are disclosed. Deployment/worker hosting instructions are in `OPERATIONS.md`.
 
 Validation: 39 TypeScript tests and the production Next.js build passed. A live testnet deployment succeeded at ledger 5970752, registration recovery succeeded, and the keeper completed TTL maintenance without errors. Live API checks returned actionable insufficient-USDC and wrong-status responses. Manual Varial approval, funded three-person browser testing and an always-on worker host remain external deployment checks. The frontend accessibility and display improvements above were preserved during integration.
+
+## Shared branch integration — 28 November 2026
+
+Merged the published logo update from `origin/main`, retaining its public asset and favicon alongside the new accessible brand navigation and application metadata. Resolved the overlapping page, layout and stylesheet changes and verified the merged production build.
