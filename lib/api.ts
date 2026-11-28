@@ -21,10 +21,11 @@ export async function api(request: Request, action: () => Promise<unknown> | unk
     // that its reverse proxy overwrites them. Direct clients cannot choose keys.
     const forwarded = process.env.AJONOVA_TRUST_PROXY === '1' ? request.headers.get('x-forwarded-for')?.split(',')[0].trim() : undefined;
     const client = forwarded && isIP(forwarded) ? forwarded : 'shared';
-    if (!registry().rateLimit(`api:${client}`, client === 'shared' ? 600 : 120, 60)) throw new ApiError(429, 'RATE_LIMITED', 'Too many requests. Wait a minute and try again.');
+    if (!await registry().rateLimit(`api:${client}`, client === 'shared' ? 600 : 120, 60)) throw new ApiError(429, 'RATE_LIMITED', 'Too many requests. Wait a minute and try again.');
     return Response.json(jsonSafe(await action()), { headers });
   } catch (error) {
     const known = error instanceof ApiError;
+    if (!known) console.error('API request failed', { path: new URL(request.url).pathname, name: error instanceof Error ? error.name : 'UnknownError', code: typeof error === 'object' && error && 'code' in error ? error.code : undefined });
     const headers = new Headers({ 'Cache-Control': 'no-store' });
     try { cors(request).forEach((value, key) => headers.set(key, value)); } catch { /* No CORS header for rejected origins. */ }
     return Response.json({ error: { code: known ? error.code : 'UPSTREAM_UNAVAILABLE',

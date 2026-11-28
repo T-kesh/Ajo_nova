@@ -658,7 +658,8 @@ function Modal({ kind, wallet, onClose, onConnect }: { kind: 'wallet' | 'create'
           </fieldset>
           {wallet.pending && <p className="create-error" role="status">Your previous transaction is awaiting confirmation. Check its status before creating another circle.</p>}
           {(formError || wallet.error) && <p className="create-error" role="alert">{formError || wallet.error}</p>}
-          <div className="create-footer"><button type="button" className="create-cancel" disabled={wallet.busy} onClick={onClose}>Cancel</button>{!walletConnected
+          {wallet.token.creationAvailable === false && <p className="create-error" role="status">This deployment is currently read-only. You can view existing circles; circle creation will be available once setup is complete.</p>}
+          <div className="create-footer"><button type="button" className="create-cancel" disabled={wallet.busy} onClick={onClose}>Cancel</button>{wallet.token.creationAvailable === false ? <button className="button-gold" type="button" disabled>Circle creation unavailable</button> : !walletConnected
             ? <button className="button-gold" type="button" disabled={wallet.busy} onClick={() => void wallet.connect()}>{wallet.busy ? 'Connecting…' : 'Connect wallet first'}<Wallet size={16} /></button>
             : wallet.pending && !wallet.busy
               ? <button className="button-gold" type="button" onClick={() => { const tx = wallet.transactions.find(tx => tx.source === wallet.address && (['PENDING', 'UNKNOWN'].includes(tx.status) || tx.registrationPending)); if (tx) void wallet.recheck(tx); }}>Check pending transaction</button>

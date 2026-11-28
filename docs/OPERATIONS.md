@@ -7,9 +7,43 @@ The original deployment is preserved as a legacy circle. New joins and contribut
 
 ## Storage and hosting
 
-Use Node 24 or later. SQLite uses WAL mode at `.data/ajonova.sqlite`, or inside `AJONOVA_DATA_DIR`. Both the Next.js process and worker must use the same persistent directory. Back up the database using SQLite's backup API or stop both processes and copy the database together with its WAL files. Do not commit this directory.
+Use Node 24 (pinned in `package.json`). Locally, SQLite uses WAL mode at `.data/ajonova.sqlite`, or inside `AJONOVA_DATA_DIR`. With local SQLite, both the Next.js process and worker must use the same persistent directory. Back up the database using SQLite's backup API or stop both processes and copy the database together with its WAL files. Do not commit this directory.
 
-This setup is suitable for one application host with persistent storage. Ephemeral/serverless filesystems and independent replicas do not share this registry. Move the store to a shared database before scaling across hosts. HTTPS and a reverse proxy with request limits are needed for a public deployment. Enable `AJONOVA_TRUST_PROXY=1` only if that proxy overwrites `X-Forwarded-For`. Otherwise the API applies a shared 600 requests/minute ceiling; trusted client IPs receive 120/minute. Circle preparations also have a 10/hour limit per source wallet. Requests are streamed with a 4 KB bound.
+Local SQLite is suitable for one application host with persistent storage. Vercel and independent replicas use the shared Turso/libSQL backend described below. HTTPS and a reverse proxy with request limits are needed for a public deployment. Enable `AJONOVA_TRUST_PROXY=1` only if that proxy overwrites `X-Forwarded-For`. The shared database enforces a 600 requests/minute ceiling without client IP attribution; trusted client IPs receive 120/minute. Circle preparations also have a 10/hour limit per source wallet. Requests are streamed with a 4 KB bound.
+
+## Vercel deployment
+
+Vercel Functions have a read-only filesystem; `/tmp` is temporary scratch space, not shared durable storage. The original local `.data` initialization caused API failures on Vercel, including reads because the API rate limiter also opened that database. The runtime now selects its backend explicitly:
+
+| Configuration | Backend | Behavior |
+| --- | --- | --- |
+| `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` | Shared remote libSQL | Full registry, creation, history, rate limits and keeper leases |
+| Vercel without remote configuration | Bundled public records, read-only | Known deployed circles remain readable; creation is disabled before preparing a transaction |
+| Local host without remote configuration | Persistent SQLite | Existing local behavior |
+
+Connect [Turso through Vercel Marketplace](https://vercel.com/marketplace/tursocloud/database) to the project. Confirm these **server-only** variables exist in the intended Production/Preview environments, then redeploy:
+
+```text
+TURSO_DATABASE_URL=libsql://your-database.turso.io
+TURSO_AUTH_TOKEN=your-server-token
+```
+
+Never add `NEXT_PUBLIC_` to these names or put token values into source control, screenshots or chat. Schema initialization is idempotent and seeds only the existing public deployment records. A configured remote database outage returns an error; it never silently switches to a different store.
+
+If custom circles already exist in local SQLite, connect a fresh remote database, stop the local keeper, load the server variables in your shell, and run `npm run registry:migrate`. This copies circle metadata, creation intents, events and job state without replacing existing remote IDs. It leaves the local database untouched and does not copy active leases or rate counters. Back up the local database first. Configure the same remote database on the web deployment and keeper, then restart the keeper. Node/tsx scripts read shell environment variables; Next.js environment files are not automatically loaded by those scripts.
+
+`GET /api/config`, `GET /api/circles` and `GET /api/worker/status` expose only `storage.mode` and `storage.writable`, never database URLs or tokens. In read-only fallback, `/activity` returns `indexed: false`; an empty list does not claim a complete indexed history. Fallback rate limiting is per warm function instance, so use Vercel's edge limits for deployment-wide protection until the shared database is configured.
+
+Reproduce the no-database deployment locally against a production build:
+
+```powershell
+npm.cmd run build
+$env:AJONOVA_READONLY_REGISTRY = '1'
+npm.cmd run test:browser -- tests/browser/vercel.spec.ts
+Remove-Item Env:AJONOVA_READONLY_REGISTRY
+```
+
+The suite checks actual circle/config/activity API responses, safe creation failure and browser rendering. Local registry tests also exercise remote SQL behavior with independent clients, concurrent limits, lease ownership and same-ledger event pagination.
 
 ## Maintenance worker
 

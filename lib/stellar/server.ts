@@ -8,18 +8,18 @@ import { inclusionFee, readRegisteredCircle, requireSuccess, server } from './ch
 import { checkAction, checkBalance } from './preflight';
 import type { CircleState } from '../wallet/client';
 
-export function registeredCircle(id = stellarConfig.contractId) {
-  const circle = registry().get(id);
+export async function registeredCircle(id = stellarConfig.contractId) {
+  const circle = await registry().get(id);
   if (!circle) throw new ApiError(404, 'CIRCLE_NOT_FOUND', 'This circle is not registered. Check the invitation link.');
   return circle;
 }
 
 export async function readCircle(id = stellarConfig.contractId) {
-  return readRegisteredCircle(registeredCircle(id));
+  return readRegisteredCircle(await registeredCircle(id));
 }
 
 export async function prepareTransaction(input: PrepareInput, id = stellarConfig.contractId) {
-  const circle = registeredCircle(id);
+  const circle = await registeredCircle(id);
   if (circle.legacy && !['claim', 'cancel_expired'].includes(input.method)) throw new ApiError(409, 'LEGACY_CONTRACT', 'This old demo contract is read-only for new savings. Create a circle using the corrected contract. Existing deposits can still be settled and claimed.');
   const current = await readRegisteredCircle(circle);
   const state = current.circle as CircleState;

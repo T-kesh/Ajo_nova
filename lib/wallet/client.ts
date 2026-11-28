@@ -36,12 +36,12 @@ export async function fetchCircle(id = stellarConfig.contractId) {
 export async function fetchActivity(id: string) {
   return (await apiJson<{ events: IndexedEvent[] }>(`/api/circles/${id}/activity`)).events;
 }
-export type TokenInfo = { code: string; decimals: number };
+export type TokenInfo = { code: string; decimals: number; creationAvailable?: boolean };
 export async function fetchToken(): Promise<TokenInfo> {
-  const config = await apiJson<{ token?: { code?: unknown; decimals?: unknown } }>('/api/config');
+  const config = await apiJson<{ token?: { code?: unknown; decimals?: unknown }; storage?: { writable?: boolean } }>('/api/config');
   const code = typeof config.token?.code === 'string' && config.token.code ? config.token.code : 'USDC';
   const decimals = Number.isInteger(config.token?.decimals) ? Number(config.token?.decimals) : 7;
-  return { code, decimals };
+  return { code, decimals, creationAvailable: config.storage?.writable !== false };
 }
 function operationXdr(transaction: Transaction) {
   const operation = transaction.operations[0];

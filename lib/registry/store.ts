@@ -1,21 +1,17 @@
 import { DatabaseSync } from 'node:sqlite';
+import { registrySchema } from './schema';
 
 export type CircleRecord = { id: string; name: string; creator: string; members: string[]; terms: { amount: string; deposit: string; penalty: string; round_seconds: number }; wasmHash: string; transactionHash: string; createdAt: number; legacy?: boolean };
 export type CreationIntent = CircleRecord & { intentId: string; unsignedHash: string; expiresAt: number; salt: string; nonce: string };
 export type IndexedEvent = { id: string; contractId: string; ledger: number; transactionHash: string; kind: string; topics: unknown; data: unknown };
 
 export class RegistryStore {
+  readonly mode = 'sqlite' as const;
+  readonly writable = true;
   readonly db: DatabaseSync;
   constructor(path: string) {
     this.db = new DatabaseSync(path);
-    this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
-      CREATE TABLE IF NOT EXISTS circles (id TEXT PRIMARY KEY, payload TEXT NOT NULL, cursor TEXT, last_ledger INTEGER NOT NULL DEFAULT 0);
-      CREATE TABLE IF NOT EXISTS intents (id TEXT PRIMARY KEY, payload TEXT NOT NULL, expires INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, circle_id TEXT NOT NULL, ledger INTEGER NOT NULL, payload TEXT NOT NULL);
-      CREATE INDEX IF NOT EXISTS event_circle_ledger ON events(circle_id,ledger);
-      CREATE TABLE IF NOT EXISTS leases (id TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS job_state (id TEXT PRIMARY KEY, payload TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS rate_limits (id TEXT PRIMARY KEY, count INTEGER NOT NULL, expires INTEGER NOT NULL);`);
+    this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; ${registrySchema.join(';')};`);
   }
   list(member?: string): CircleRecord[] {
     const rows = this.db.prepare('SELECT payload FROM circles ORDER BY rowid DESC').all() as { payload: string }[];
@@ -61,6 +57,7 @@ export class RegistryStore {
     return this.db.prepare('INSERT INTO leases(id,owner,expires) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,expires=excluded.expires WHERE leases.expires<?').run(id, owner, now + seconds, now).changes > 0;
   }
   release(id: string, owner: string) { this.db.prepare('DELETE FROM leases WHERE id=? AND owner=?').run(id, owner); }
+  renew(id: string, owner: string, seconds = 300) { return this.db.prepare('UPDATE leases SET expires=? WHERE id=? AND owner=?').run(Math.floor(Date.now() / 1000) + seconds, id, owner).changes > 0; }
   rateLimit(id: string, max: number, seconds: number) {
     const now = Math.floor(Date.now() / 1000);
     this.db.prepare('INSERT INTO rate_limits(id,count,expires) VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET count=CASE WHEN rate_limits.expires<=? THEN 1 ELSE rate_limits.count+1 END,expires=CASE WHEN rate_limits.expires<=? THEN excluded.expires ELSE rate_limits.expires END').run(id, now + seconds, now, now);

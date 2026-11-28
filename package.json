@@ -9,13 +9,18 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "worker": "tsx scripts/worker.ts",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "registry:migrate": "tsx scripts/migrate-registry.ts"
   },
   "keywords": [],
   "author": "",
   "license": "Apache-2.0",
   "private": true,
+  "engines": {
+    "node": "24.x"
+  },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
     "@stellar/stellar-sdk": "^17.4.0",
     "@stellar/varial-sdk": "^7.0.0",
     "@types/node": "^26.6.11",

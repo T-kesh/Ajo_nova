@@ -89,3 +89,9 @@ Published the verified UI refinement as `64e9ce4` before starting this separate 
 
 Validation: production build, typecheck and six targeted browser scenarios passed, covering creation interactions, desktop/mobile layouts and both reduced-motion preferences.
 
+## Vercel registry storage repair — 28 November 2026
+
+Removed the deployment failure path that attempted to create `.data/ajonova.sqlite` on Vercel's read-only filesystem, including during the API rate-limit check. Added a hosted Turso/libSQL backend with asynchronous calls, atomic event batches, shared counters and renewable keeper leases. Vercel without database configuration now serves the bundled public deployment records read-only and blocks new-circle creation before preparation/signing. Configuration endpoints expose storage capabilities and unknown API errors log only diagnostic names/codes. Pinned Node 24 and documented server-only configuration and local-data migration in `OPERATIONS.md`.
+
+Validation: 46 production regression tests (50 including local demo tests) and production build passed. Three production API/browser scenarios passed with read-only storage, covering circle listing, configuration, history and safe creation failure; four existing local browser flows also passed. Remote SQL tests cover independent-client persistence, event pagination, leases and concurrent limits. The keeper dry run passed without writes after handling event-retention window races. A hosted database must still be provisioned and connected to enable durable creation/history on Vercel. This deployment fix is kept separate from the unpushed demo work.
+
