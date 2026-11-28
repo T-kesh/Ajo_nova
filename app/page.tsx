@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -133,6 +133,14 @@ export default function Home() {
   ];
   const recipient = ['Ada', 'Tunde', 'Chioma'][round - 1];
   const collected = round === 1 ? 100 : round === 2 ? 150 : 50;
+
+  useEffect(() => {
+    const closeModal = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setModal(null);
+    };
+    window.addEventListener('keydown', closeModal);
+    return () => window.removeEventListener('keydown', closeModal);
+  }, []);
 
   const notify = (message: string) => {
     setToast(message);
