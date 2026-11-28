@@ -43,13 +43,8 @@ const formatMoney = (amount: number) =>
 
 function Brand({ inverse = false }: { inverse?: boolean }) {
   return (
-    <a className={`brand ${inverse ? 'brand-inverse' : ''}`} href="#" aria-label="AjoNova home">
-      <span className="brand-symbol" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </span>
-      <span>AjoNova</span>
+    <a className={`brand brand-logo ${inverse ? 'brand-inverse' : ''}`} href="#" aria-label="AjoNova home">
+      <img src="/ajonova-logo.jpeg" alt="AjoNova" />
     </a>
   );
 }
