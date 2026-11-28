@@ -6,7 +6,19 @@ The API runs independently of the dashboard. It currently serves the single depl
 
 Use `@stellar/stellar-sdk` for Stellar transaction construction, RPC submission, and status. For the first browser wallet connection, use Varial (formerly Freighter). If multi-wallet support is needed, evaluate [Stellar Wallets Kit](https://github.com/stellar/ecosystem-resources/blob/main/wallet-integration/stellar-wallets-kit.md); WalletConnect can be added for compatible mobile wallets. [Viem](https://viem.sh/) targets Ethereum/EVM and is not the Stellar SDK.
 
-This backend does not select or install a frontend wallet connector. Keep that adapter in the teammate's frontend. Wallet connection alone is not an authenticated application session; profiles and invitations will need signed login challenges when those features are introduced.
+The frontend now includes a Varial extension adapter via `@stellar/freighter-api` (the extension API package retains the former wallet name). `lib/wallet/varial.ts` validates permission, account and testnet selection. `lib/wallet/use-wallet.ts` manages connection state and the app's existing controls. Wallet connection alone is not an authenticated application session; profiles and invitations will need signed login challenges when those features are introduced.
+
+## Browser integration
+
+Open the app, select **Connect wallet**, then **Connect Varial**, and approve the extension's access request. The app shows the connected public address. Its disconnect action clears this app's local preference; it does not revoke extension permissions. Only a reconnection preference is saved locally, never a seed phrase or secret key. Silent restoration only runs after a previous explicit connection, and never opens a new approval prompt.
+
+Account and network selection are checked periodically while the app is open and again immediately before and after signing. Wrong-network connections are rejected. The existing app circle reads live state, while the landing-page illustration remains simulated. No CSS or layout redesign is included.
+
+The existing circle action button selects enrollment/deposit, contribution, claim, or expired-circle settlement according to on-chain state. Nonmember wallets can connect but cannot join, contribute, or claim from the fixed-member circle. Circle creation remains unconnected and reports that limitation rather than pretending to deploy a circle.
+
+The client validates the actual prepared transaction's contract, action, member and round before requesting a signature. It compares signed and unsigned transaction hashes before submission. It retains the transaction hash before the send attempt so an ambiguous network error does not cause an automatic resubmission. Activity displays transaction attempts from this session, with a status recheck for pending transactions; this history does not persist after a page reload. Only a successful RPC receipt is displayed as success. A busy RPC that declines to enqueue a transaction is displayed as `NOT_SUBMITTED`.
+
+The automated tests mock extension and RPC responses. Manual extension approval and an end-to-end transaction with funded member wallets still need to be checked in a browser. No automated test signs with or exports the locally generated demo identities.
 
 ## Run the API
 
@@ -76,4 +88,4 @@ The deployed circle has three fixed local-demo addresses. A newly created Varial
 
 At deployment, the demo accounts had test XLM and USDC trustlines but no test USDC. Join preparation will fail simulation until a deposit can be paid; after the enrollment deadline it will also fail. See [funding and enrollment details](../contracts/DEPLOYMENT.md). Simulation success is not a guarantee of later ledger success if state changes before submission.
 
-This increment does not include a metadata registry, persistent activity index, profiles, authentication sessions, invitations, deadline automation, arbitrary circle creation, or frontend UI changes. Public hosting should apply request-rate limits at the hosting layer to protect its RPC budget.
+This increment does not include a metadata registry, persistent activity index, profiles, authentication sessions, invitations, deadline automation, arbitrary circle creation, or visual redesign. Public hosting should apply request-rate limits at the hosting layer to protect its RPC budget.

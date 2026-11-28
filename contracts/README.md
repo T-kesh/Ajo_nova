@@ -1,6 +1,6 @@
 ﻿# AjoNova savings-circle contract
 
-One immutable circle per deployed Soroban contract, using Soroban SDK 28.0.0 and standard token transfers. Deployed and verified on Stellar testnet; not connected to the placeholder frontend. See [deployment instructions and funding](DEPLOYMENT.md) and the [public deployment record](deployments/testnet.json).
+One immutable circle per deployed Soroban contract, using Soroban SDK 28.0.0 and standard token transfers. Deployed and verified on Stellar testnet, with a Varial-connected app using the backend API. See [deployment instructions and funding](DEPLOYMENT.md) and the [public deployment record](deployments/testnet.json).
 
 ## Linux / WSL
 
@@ -62,7 +62,7 @@ Typed events: `joined`, `paid`, `payout`, `missed`, `penalty`, `cancel`, and `cl
 - Token restrictions, frozen balances, clawbacks, or dishonest token contracts can prevent transfers. Individual claims isolate a frozen recipient, but cannot make that recipient's token transferable. A failed contribution is not recorded as paid, regardless of the external reason for failure.
 - Only ordinary exact-value token transfers are supported, without fees or rebasing. Unexpected tokens sent directly to the contract are not counted toward pots or deposits and currently have no recovery path.
 - Calls extend instance TTL with a threshold of 17,280 ledgers and extension of 120,960 ledgers. Archival/restoration and contract code TTL still require deployment-level maintenance.
-- No circle factory, cross-circle reputation registry, passkey login, or frontend wallet connection is included yet. The deployment script prepares a three-wallet testnet circle only.
+- No circle factory, cross-circle reputation registry, or passkey login is included yet. The frontend wallet connection supports the Varial browser extension. The deployment script prepares a three-wallet testnet circle only.
 
 ## Verification
 

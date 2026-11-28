@@ -10,17 +10,17 @@ Members contribute a fixed amount of stablecoin each round. The Soroban contract
 
 ## Project setup
 
-The project includes a Next.js and TypeScript placeholder frontend with circle creation, a demo wallet, simulated contributions and payouts, and activity history. State resets on refresh; no real funds or on-chain transactions are involved.
+The project includes a Next.js and TypeScript frontend with a simulated landing-page example and a testnet app. The app connects Varial, reads the deployed circle, and requests wallet approval for testnet transactions. Circle creation remains a placeholder, and transaction activity is retained only for the current browser session.
 
 Install dependencies with `npm install`, then run `npm run dev` and open http://localhost:3000. Use `npm run typecheck` for TypeScript checks and `npm run build` for a production build.
 
 ## Backend integration
 
-Wallet-independent API routes provide current circle state, unsigned transaction preparation, and transaction status. See the [frontend handoff](docs/FRONTEND_HANDOFF.md) for endpoints, Varial integration boundaries, cross-origin setup, and local commands. The placeholder dashboard is not connected to these routes yet.
+Wallet-independent API routes provide current circle state, unsigned transaction preparation, and transaction status. The app connects Varial on testnet and uses these routes for the deployed circle; the landing-page illustration remains simulated. See the [frontend handoff](docs/FRONTEND_HANDOFF.md) for endpoints, signing behavior, cross-origin setup, and local commands.
 
 ## Stack
 
-The Rust/Soroban contract lives in [`contracts/`](contracts/README.md), with WSL build instructions, lifecycle documentation, and the verified testnet deployment record. It is not connected to the placeholder frontend yet.
+The Rust/Soroban contract lives in [`contracts/`](contracts/README.md), with WSL build instructions, lifecycle documentation, and the verified testnet deployment record. Its current member list contains the three local demo addresses; connecting a different Varial wallet does not add it to that list.
 
 - Next.js, React, and TypeScript
 - Soroban smart contracts in Rust
