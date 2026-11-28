@@ -1,14 +1,18 @@
 ﻿# AjoNova
 
+<p align="center">
+  <img src="public/ajonova-logo.jpeg" alt="AjoNova logo: a yellow and white savings circle above the AjoNova wordmark" width="320" />
+</p>
+
 On-chain savings circles inspired by the Nigerian Ajo / Esusu rotating savings tradition.
 
 Members contribute a fixed amount of stablecoin each round. The planned Soroban contract holds the contributions and pays the collected pot to the next member in the rotation. Contributions and payouts will be visible on Stellar.
 
 ## Project setup
 
-This initial commit establishes the Next.js and TypeScript project configuration. The application interface will follow in a separate commit; this scaffold alone does not provide a runnable page.
+The project includes a Next.js and TypeScript placeholder frontend with circle creation, a demo wallet, simulated contributions and payouts, and activity history. State resets on refresh; no real funds or on-chain transactions are involved.
 
-Install dependencies with `npm install`. After the application files are added, use `npm run dev` for development, `npm run typecheck` for TypeScript checks, and `npm run build` for a production build.
+Install dependencies with `npm install`, then run `npm run dev` and open http://localhost:3000. Use `npm run typecheck` for TypeScript checks and `npm run build` for a production build.
 
 ## Planned stack
 
