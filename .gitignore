@@ -4,3 +4,7 @@ out/
 *.tsbuildinfo
 .env*
 !.env.example
+agents.md
+contracts/target/
+contracts/**/test_snapshots/
+contracts/scripts/__pycache__/
