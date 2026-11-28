@@ -86,6 +86,17 @@ test('accepts only the requested member, action, round and contract before promp
   assert.throws(() => validatePreparedAction({ ...prepared, unsignedXdr: other.toXDR() }, 'contribute', 0), /requested action/);
 });
 
+test('binds a payout retry to its round without a member argument', () => {
+  const key = Keypair.random();
+  const address = key.publicKey();
+  const tx = buildInvocation(new Account(address, '10'), { source: address, method: 'retry_payout', round: 1 }, '100');
+  const prepared: Prepared = { unsignedXdr: tx.toXDR(), source: address, contractId: stellarConfig.contractId,
+    networkPassphrase: stellarConfig.networkPassphrase, expiresAt: Number(tx.timeBounds!.maxTime) };
+  validatePreparedAction(prepared, 'retry_payout', 1);
+  assert.throws(() => validatePreparedAction(prepared, 'retry_payout', 0), /member or round/);
+  assert.throws(() => validatePreparedAction(prepared, 'claim'), /requested action/);
+});
+
 test('rejects wrong-network, expired, unsigned and modified transaction envelopes', () => {
   const { prepared, tx, key, address } = transactionFixture();
   assert.equal(validateSignedTransaction(prepared, tx.toXDR()).source, address);

@@ -1,8 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useWallet, type WalletSession } from '../lib/wallet/use-wallet';
+import { formatToken, isPositiveAmount, scaleUnits } from '../lib/format';
+import { tokenUnits } from '../lib/stellar/creation';
+import type { CircleState, Submission } from '../lib/wallet/client';
+import type { Method } from '../lib/stellar/transaction';
+
+type CircleStatus = CircleState['status'];
 import {
+  AlertTriangle,
   ArrowRight,
   ArrowUpRight,
   Check,
@@ -28,46 +35,92 @@ type SavingsCircleProps = {
   members: Member[];
   currentRound: number;
   currentRecipient: string;
-  collected: number;
-  target: number;
+  collectedLabel: string;
+  targetLabel: string;
+  progress: number;
+  loading?: boolean;
   compact?: boolean;
 };
 
-const formatMoney = (amount: number) =>
-  amount.toLocaleString('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  });
+const DEMO_CONTRIBUTION = 50;
+const DEMO_TARGET = 150;
+// Simulated landing-page circle: each round has one more member pending than the last.
+const demoRounds = [
+  { recipient: 'Ada', confirmed: 3 },
+  { recipient: 'Tunde', confirmed: 2 },
+  { recipient: 'Chioma', confirmed: 1 },
+] as const;
 
-function Brand({ inverse = false }: { inverse?: boolean }) {
-  return (
-    <a className={`brand ${inverse ? 'brand-inverse' : ''}`} href="#" aria-label="AjoNova home">
+const statusLabels: Record<CircleStatus, string> = {
+  Forming: 'Forming',
+  Active: 'Active',
+  PayoutPending: 'Payout pending',
+  Completed: 'Completed',
+  Cancelled: 'Cancelled',
+};
+
+const methodLabels: Record<Submission['method'], string> = {
+  join: 'Join',
+  contribute: 'Contribute',
+  claim: 'Claim',
+  flag_missed: 'Flag missed',
+  cancel_expired: 'Settle expired',
+  retry_payout: 'Retry payout',
+  maintain: 'Maintain',
+  create: 'Create circle',
+};
+
+const appTabs = [
+  { icon: LayoutDashboard, label: 'Overview' },
+  { icon: Users, label: 'My circles' },
+  { icon: RotateCcw, label: 'Activity' },
+] as const;
+
+type AppTab = typeof appTabs[number]['label'];
+
+const short = (value: string) => `${value.slice(0, 5)}…${value.slice(-4)}`;
+
+const demoMoney = (value: number) => `${value.toLocaleString('en-US')} USDC`;
+
+// Include the viewer's timezone so a round deadline is never ambiguous.
+const formatDeadline = (deadline: string) => new Date(Number(deadline) * 1000).toLocaleString(undefined, {
+  year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
+});
+
+function Brand({ inverse = false, onNavigate }: { inverse?: boolean; onNavigate?: () => void }) {
+  const content = (
+    <>
       <span className="brand-symbol" aria-hidden="true">
         <span />
         <span />
         <span />
       </span>
       <span>AjoNova</span>
-    </a>
+    </>
   );
+  const className = `brand ${inverse ? 'brand-inverse' : ''}`;
+  if (onNavigate) return <button type="button" className={className} onClick={onNavigate} aria-label="AjoNova home">{content}</button>;
+  return <a className={className} href="#" aria-label="AjoNova home">{content}</a>;
 }
 
 function SavingsCircle({
   members,
   currentRound,
   currentRecipient,
-  collected,
-  target,
+  collectedLabel,
+  targetLabel,
+  progress,
+  loading = false,
   compact = false,
 }: SavingsCircleProps) {
   const radius = 112;
-  const progress = Math.min(100, (collected / target) * 100);
+  const circumference = 2 * Math.PI * radius;
+  const percent = Number.isFinite(progress) ? Math.min(100, Math.max(0, progress)) : 0;
+  const nodeRadius = members.length > 9 ? 19 : members.length > 6 ? 24 : 28;
 
   return (
     <div className={`savings-circle ${compact ? 'compact' : ''}`}>
-      <svg viewBox="0 0 280 280" role="img" aria-label={`Savings circle, round ${currentRound}, ${formatMoney(collected)} collected of ${formatMoney(target)} target`}>
+      <svg viewBox="0 0 280 280" role="img" aria-label={loading ? 'Savings circle loading on-chain state' : `Savings circle, round ${currentRound}, ${collectedLabel} collected of ${targetLabel} target`}>
         <circle cx="140" cy="140" r={radius} fill="none" stroke="#292929" strokeWidth="2" />
         <circle
           cx="140"
@@ -77,7 +130,7 @@ function SavingsCircle({
           stroke="#FFD000"
           strokeWidth="5"
           strokeLinecap="round"
-          strokeDasharray={`${progress * 7.035} 703.5`}
+          strokeDasharray={`${(percent / 100) * circumference} ${circumference}`}
           transform="rotate(-90 140 140)"
         />
         {members.map((member, index) => {
@@ -87,8 +140,8 @@ function SavingsCircle({
           const active = member.name === currentRecipient;
           return (
             <g key={member.name} className={active ? 'recipient-node' : ''}>
-              <circle cx={x} cy={y} r="28" fill={active ? '#FFD000' : '#1B1B1B'} stroke={member.status === 'confirmed' ? '#22C55E' : '#292929'} strokeWidth="3" />
-              <text x={x} y={y + 5} textAnchor="middle" fill={active ? '#080808' : '#FFFFFF'} fontSize="12" fontWeight="700">
+              <circle cx={x} cy={y} r={nodeRadius} fill={active ? '#FFD000' : '#1B1B1B'} stroke={member.status === 'confirmed' ? '#22C55E' : '#292929'} strokeWidth="3" />
+              <text x={x} y={y + 5} textAnchor="middle" fill={active ? '#080808' : '#FFFFFF'} fontSize={nodeRadius > 24 ? 12 : 10} fontWeight="700">
                 {member.initials}
               </text>
             </g>
@@ -98,11 +151,11 @@ function SavingsCircle({
         <text x="140" y="128" textAnchor="middle" fill="#A1A1AA" fontSize="10" letterSpacing="1.2">
           ROUND POT
         </text>
-        <text x="140" y="153" textAnchor="middle" fill="#FFFFFF" fontSize="24" fontWeight="700">
-          {formatMoney(collected)}
+        <text x="140" y="153" textAnchor="middle" fill="#FFFFFF" fontSize={loading ? 18 : 24} fontWeight="700">
+          {loading ? 'Reading chain…' : collectedLabel}
         </text>
         <text x="140" y="174" textAnchor="middle" fill="#A1A1AA" fontSize="10">
-          of {formatMoney(target)}
+          {loading ? 'Please wait' : `of ${targetLabel}`}
         </text>
       </svg>
       <ul className="circle-accessible-list" aria-label="Member status">
@@ -120,21 +173,25 @@ function SavingsCircle({
   );
 }
 
+type Toast = { message: string; tone: 'success' | 'error' };
+
 export default function Home() {
   const [screen, setScreen] = useState<'landing' | 'app'>('landing');
   const [round, setRound] = useState(1);
   const [modal, setModal] = useState<'wallet' | 'create' | null>(null);
   const wallet = useWallet(screen === 'app');
   const walletConnected = Boolean(wallet.address);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState<Toast | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const demoMembers: Member[] = [
-    { name: 'Ada', initials: 'AD', status: round === 1 ? 'confirmed' : round > 1 ? 'confirmed' : 'pending' },
-    { name: 'Tunde', initials: 'TU', status: round >= 1 ? 'confirmed' : 'pending' },
-    { name: 'Chioma', initials: 'CH', status: round === 3 ? 'confirmed' : 'pending' },
-  ];
-  const recipient = ['Ada', 'Tunde', 'Chioma'][round - 1];
-  const collected = round === 1 ? 100 : round === 2 ? 150 : 50;
+
+  const demoRound = demoRounds[Math.min(Math.max(round, 1), demoRounds.length) - 1];
+  const demoMembers: Member[] = ['Ada', 'Tunde', 'Chioma'].map((name, index) => ({
+    name,
+    initials: name.slice(0, 2).toUpperCase(),
+    status: index < demoRound.confirmed ? 'confirmed' : 'pending',
+  }));
+  const demoCollected = demoRound.confirmed * DEMO_CONTRIBUTION;
 
   useEffect(() => {
     const closeModal = (event: KeyboardEvent) => {
@@ -144,12 +201,21 @@ export default function Home() {
     return () => window.removeEventListener('keydown', closeModal);
   }, []);
 
-  const notify = (message: string) => {
-    setToast(message);
-    window.setTimeout(() => setToast(''), 3500);
-  };
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
-  useEffect(() => { if (wallet.error) { setToast(wallet.error); const timer = window.setTimeout(() => setToast(''), 6000); return () => clearTimeout(timer); } }, [wallet.error]);
+  useEffect(() => {
+    if (!wallet.error) return;
+    window.clearTimeout(toastTimer.current);
+    setToast({ message: wallet.error, tone: 'error' });
+    toastTimer.current = window.setTimeout(() => setToast(null), 6000);
+    return () => window.clearTimeout(toastTimer.current);
+  }, [wallet.error]);
+
+  const notify = (message: string, tone: Toast['tone'] = 'success') => {
+    window.clearTimeout(toastTimer.current);
+    setToast({ message, tone });
+    toastTimer.current = window.setTimeout(() => setToast(null), 3500);
+  };
 
   const connectWallet = async () => {
     if (walletConnected) { wallet.disconnect(); return; }
@@ -165,8 +231,13 @@ export default function Home() {
       onHome={() => setScreen('landing')}
       onNotify={notify}
     >
-      {toast && <div className="toast" role="status"><Check size={18} />{toast}</div>}
-      {modal && <Modal kind={modal} wallet={wallet} onClose={() => setModal(null)} onConnect={() => void connectWallet()} onReview={() => notify('Circle creation is not connected yet. This deployed circle has fixed members.')} />}
+      {toast && (
+        <div className={`toast ${toast.tone === 'error' ? 'toast-error' : ''}`} role={toast.tone === 'error' ? 'alert' : 'status'}>
+          {toast.tone === 'error' ? <AlertTriangle size={18} /> : <Check size={18} />}
+          {toast.message}
+        </div>
+      )}
+      {modal && <Modal kind={modal} wallet={wallet} onClose={() => setModal(null)} onConnect={() => void connectWallet()} />}
     </AppShell>;
   }
 
@@ -178,6 +249,7 @@ export default function Home() {
 
   return (
     <div className="landing">
+      <a className="skip-link" href="#main">Skip to content</a>
       <header className="landing-nav">
         <Brand />
         <nav aria-label="Main navigation">
@@ -192,14 +264,14 @@ export default function Home() {
         </div>
       </header>
 
-      <main>
+      <main id="main">
         <section className="landing-hero">
           <div className="hero-copy">
             <p className="eyebrow-dark"><span />ROTATING SAVINGS, REBUILT ON STELLAR</p>
             <h1>Save together.<br /><span>Grow together.</span></h1>
             <p className="hero-lead">AjoNova brings the traditional Ajo/Esusu savings circle on-chain. Contribute, take turns and receive your payout through transparent smart contract rules.</p>
             <div className="hero-actions">
-              <button className="button-gold" onClick={() => setScreen('app')}>Start a circle <ArrowRight size={18} /></button>
+              <button className="button-gold" onClick={() => { setScreen('app'); setModal('create'); }}>Start a circle <ArrowRight size={18} /></button>
               <a className="button-text" href="#how">See how it works <ArrowRight size={16} /></a>
             </div>
           </div>
@@ -215,17 +287,18 @@ export default function Home() {
             <SavingsCircle
               members={demoMembers}
               currentRound={round}
-              currentRecipient={recipient}
-              collected={collected}
-              target={150}
+              currentRecipient={demoRound.recipient}
+              collectedLabel={demoMoney(demoCollected)}
+              targetLabel={demoMoney(DEMO_TARGET)}
+              progress={(demoCollected / DEMO_TARGET) * 100}
               compact
             />
             <div className="demo-summary">
-              <div><span>Current recipient</span><strong>{recipient}</strong></div>
+              <div><span>Current recipient</span><strong>{demoRound.recipient}</strong></div>
               <div><span>Round</span><strong>{round} / 3</strong></div>
-              <div><span>Contribution</span><strong>50 USDC</strong></div>
+              <div><span>Contribution</span><strong>{DEMO_CONTRIBUTION} USDC</strong></div>
             </div>
-            <div className="round-switcher" aria-label="Select demo round">
+            <div className="round-switcher" role="group" aria-label="Select demo round">
               {[1, 2, 3].map((item) => (
                 <button key={item} className={round === item ? 'active' : ''} onClick={() => setRound(item)} aria-pressed={round === item}>
                   Round {item}
@@ -312,12 +385,20 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
   onNotify: (message: string) => void;
   children: React.ReactNode;
 }) {
-  const [tab, setTab] = useState('Overview');
-  const { circle, address } = wallet;
+  const [tab, setTab] = useState<AppTab>('Overview');
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(timer); }, []);
+  const [greeting] = useState(() => {
+    const hour = new Date().getHours();
+    return hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.';
+  });
+
+  // Move keyboard focus off the removed landing page when the app opens.
+  useEffect(() => { document.getElementById('app-heading')?.focus(); }, []);
+  const { circle, address, token } = wallet;
   const walletConnected = Boolean(address);
-  const short = (value: string) => `${value.slice(0, 5)}…${value.slice(-4)}`;
-  // Number conversion is only for the existing graph/display, never transaction amounts.
-  const units = (value: string) => Number(value) / 10_000_000;
+  const money = (raw: string) => formatToken(raw, token.decimals, token.code);
+
   const members: Member[] = (circle?.members || []).map((member, index) => ({
     name: member === address ? 'You' : short(member), initials: member === address ? 'YO' : `M${index + 1}`,
     status: (circle?.status === 'Forming' ? circle.joined : circle?.paid)?.includes(member) ? 'confirmed' : 'pending',
@@ -327,37 +408,66 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
   const contributed = Boolean(address && circle?.paid.includes(address));
   const joined = Boolean(address && circle?.joined.includes(address));
   const member = Boolean(address && circle?.members.includes(address));
-  const expired = Boolean(circle && ['Forming', 'Active'].includes(circle.status) && Number(circle.deadline) <= Date.now() / 1000);
+  const expired = Boolean(circle && ['Forming', 'Active', 'PayoutPending'].includes(circle.status) && Number(circle.deadline) <= now / 1000);
   const claimable = address && circle ? circle.claims[address] || '0' : '0';
-  const pending = wallet.transactions.some(transaction => transaction.status === 'PENDING');
-  const amount = circle ? units(circle.amount) : 0;
-  const pot = amount * (circle?.members.length || 0);
-  const collected = amount * (circle?.paid.length || 0);
-  const action = !circle ? null : expired ? 'cancel_expired' : circle.status === 'Forming' ? joined ? null : 'join' : circle.status === 'Active' ? contributed ? null : 'contribute' : BigInt(claimable) > BigInt(0) ? 'claim' : null;
-  const actionLabel = !walletConnected ? 'Connect wallet' : !circle ? 'Loading circle…' : pending ? 'Awaiting confirmation' : wallet.busy ? 'Check your wallet…' : expired ? 'Settle expired circle' : !member ? 'Not a circle member' : action === 'join' ? `Join · deposit ${units(circle.deposit)} USDC` : action === 'contribute' ? `Contribute ${amount} USDC` : action === 'claim' ? `Claim ${units(claimable)} USDC` : joined && circle.status === 'Forming' ? 'Waiting for members' : contributed ? 'Contribution confirmed' : circle.status;
+  const hasClaim = Boolean(address && circle && isPositiveAmount(claimable));
+  const pending = wallet.transactions.some(transaction => transaction.source === address && ['PENDING', 'UNKNOWN'].includes(transaction.status));
+  const amount = circle?.amount ?? '0';
+  const pot = scaleUnits(amount, circle?.members.length || 0);
+  const collected = scaleUnits(amount, circle?.paid.length || 0);
+  const progress = circle && circle.members.length ? (circle.paid.length / circle.members.length) * 100 : 0;
+  const status = circle ? statusLabels[circle.status] : 'Loading';
+  const action: Method | null = !circle ? null
+    : expired ? 'cancel_expired'
+    : circle.status === 'Forming' ? (joined ? null : 'join')
+    : circle.status === 'Active' ? (contributed ? null : 'contribute')
+    : circle.status === 'PayoutPending' ? 'retry_payout'
+    : hasClaim ? 'claim'
+    : null;
+  // Expiry settlement and payout retry are permissionless; the rest need membership.
+  const permissionless = expired || action === 'retry_payout';
+  const stale = !wallet.freshAt || now - wallet.freshAt > 45000;
+  const blocked = walletConnected && (!circle || !action || (!member && !permissionless) || stale || Boolean(wallet.metadata?.legacy && !['claim', 'cancel_expired'].includes(action || '')));
+  const actionLabel = !walletConnected ? 'Connect wallet'
+    : !circle ? 'Loading circle…'
+    : pending ? 'Awaiting confirmation'
+    : wallet.busy ? 'Check your wallet…'
+    : expired ? 'Settle expired circle'
+    : !member && !permissionless ? 'Not a circle member'
+    : action === 'join' ? `Join · deposit ${money(circle!.deposit)}`
+    : action === 'contribute' ? `Contribute ${money(circle!.amount)}`
+    : action === 'retry_payout' ? `Retry round ${circle.round + 1} payout`
+    : action === 'claim' ? `Claim ${money(claimable)}`
+    : joined && circle.status === 'Forming' ? 'Waiting for members'
+    : contributed ? 'Contribution confirmed'
+    : status;
+  const headline = !circle ? 'Loading on-chain state'
+    : !walletConnected ? 'Connect your wallet'
+    : !member && !permissionless ? 'Your wallet is not in this circle'
+    : circle.status === 'Forming' ? 'Members are joining'
+    : circle.status === 'Active' ? (contributed ? 'You are confirmed' : 'Contribution ready')
+    : circle.status === 'PayoutPending' ? 'Payout needs a retry'
+    : hasClaim ? 'Claim available'
+    : status;
+
+  const navigate = (next: AppTab) => { setTab(next); };
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main">Skip to content</a>
       <aside className="app-sidebar">
-        <Brand />
+        <Brand onNavigate={onHome} />
         <nav aria-label="Application navigation">
-          {[
-            [LayoutDashboard, 'Overview'],
-            [Users, 'My circles'],
-            [RotateCcw, 'Activity'],
-          ].map(([Icon, title]) => {
-            const NavIcon = Icon as typeof LayoutDashboard;
-            return (
-              <button key={title as string} className={tab === title ? 'active' : ''} onClick={() => setTab(title as string)}>
-                <NavIcon size={18} />{title as string}
-              </button>
-            );
-          })}
+          {appTabs.map(({ icon: NavIcon, label }) => (
+            <button key={label} className={tab === label ? 'active' : ''} aria-current={tab === label ? 'page' : undefined} onClick={() => navigate(label)}>
+              <NavIcon size={18} />{label}
+            </button>
+          ))}
         </nav>
         <button className="sidebar-help" onClick={onHome}><CircleHelp size={18} />Back to website</button>
         <div className="app-profile"><span>YO</span><div><strong>Your workspace</strong><small>{address ? short(address) : 'Wallet not connected'}</small></div></div>
       </aside>
-      <main className="app-main">
+      <main className="app-main" id="main">
         <header className="app-header">
           <div><span>Workspace</span><ChevronRight size={14} /><strong>{tab}</strong></div>
           <div>
@@ -366,36 +476,48 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
           </div>
         </header>
         <div className="app-content">
+          {stale && <p role="status">Refreshing circle data. Payments are paused until a recent on-chain reading is available.</p>}
+          {wallet.metadata?.legacy && <p>This earlier demo uses the old contract. Create a new circle to use the corrected savings flow.</p>}
           <div className="app-page-heading">
-            <div><p>AJO NOVA / {tab.toUpperCase()}</p><h1>{tab === 'Overview' ? 'Good evening.' : tab === 'My circles' ? 'Your circles.' : 'Circle activity.'}</h1></div>
+            <div><p>AJO NOVA / {tab.toUpperCase()}</p><h1 id="app-heading" tabIndex={-1}>{tab === 'Overview' ? greeting : tab === 'My circles' ? 'Your circles.' : 'Circle activity.'}</h1></div>
             <button className="button-gold" onClick={onCreate}><Plus size={17} />Create circle</button>
           </div>
 
           {tab === 'Overview' && (
             <>
               <section className="app-stat-grid">
-                <article><span>Confirmed contributions</span><strong>{formatMoney(collected)}</strong><small>Current round, on-chain</small></article>
-                <article><span>Active circles</span><strong>{circle?.status === 'Active' ? '01' : '00'}</strong><small>{circle?.status || 'Loading'}</small></article>
-                <article><span>Round pot</span><strong>{formatMoney(pot)}</strong><small>{recipientName}</small></article>
+                <article><span>Confirmed contributions</span><strong>{money(collected)}</strong><small>{circle ? 'Current round, on-chain' : 'Loading on-chain state'}</small></article>
+                <article><span>Active circles</span><strong>{circle && ['Active', 'PayoutPending'].includes(circle.status) ? '01' : '00'}</strong><small>{status}</small></article>
+                <article><span>Round pot</span><strong>{money(pot)}</strong><small>{recipientName}</small></article>
               </section>
               <section className="app-circle-section">
-                <div className="app-section-title"><div><h2>The Lagos Collective</h2><p>Stellar testnet · {members.length} members</p></div><span className="active-label">{circle?.status || 'Loading'}</span></div>
+                <div className="app-section-title"><div><h2>{wallet.metadata?.name || 'Savings circle'}</h2><p>Stellar testnet · {members.length} members</p></div><span className="active-label">{status}</span></div>
                 <div className="app-circle-layout">
-                  <SavingsCircle members={members} currentRound={Math.min((circle?.round || 0) + 1, members.length || 1)} currentRecipient={recipientName} collected={collected} target={pot || 1} />
+                  <SavingsCircle
+                    members={members}
+                    currentRound={Math.min((circle?.round || 0) + 1, members.length || 1)}
+                    currentRecipient={recipientName}
+                    collectedLabel={money(collected)}
+                    targetLabel={money(pot)}
+                    progress={progress}
+                    loading={!circle}
+                  />
                   <div className="app-circle-details">
                     <p>ROUND {Math.min((circle?.round || 0) + 1, members.length || 1)}</p>
-                    <h3>{!circle ? 'Loading on-chain state' : walletConnected && !member ? 'Your wallet is not in this circle' : circle.status === 'Forming' ? 'Members are joining' : contributed ? 'You are confirmed' : circle.status === 'Active' ? 'Contribution ready' : circle.status}</h3>
+                    <h3>{headline}</h3>
                     <dl>
-                      <div><dt>Target pot</dt><dd>{pot} USDC</dd></div>
+                      <div><dt>Target pot</dt><dd>{money(pot)}</dd></div>
                       <div><dt>Current recipient</dt><dd>{recipientName}</dd></div>
-                      <div><dt>Deadline</dt><dd>{circle ? new Date(Number(circle.deadline) * 1000).toLocaleString() : 'Loading'}</dd></div>
+                      <div><dt>Deadline</dt><dd>{circle && ['Forming', 'Active', 'PayoutPending'].includes(circle.status) ? formatDeadline(circle.deadline) : '—'}</dd></div>
                     </dl>
                     <button
                       className="button-gold full-width"
-                      disabled={wallet.busy || pending || (walletConnected && (!circle || !action || (!member && !expired)))}
+                      disabled={wallet.busy || pending || blocked}
                       onClick={() => {
-                        if (!walletConnected) onWallet();
-                        else if (action) { onNotify('Review the Stellar Testnet transaction in Varial.'); void wallet.act(action, action === 'contribute' ? circle!.round : undefined); }
+                        if (!walletConnected) { onWallet(); return; }
+                        if (!action || !circle) return;
+                        onNotify('Review the Stellar Testnet transaction in Varial.');
+                        void wallet.act(action, action === 'contribute' || action === 'retry_payout' ? circle.round : undefined);
                       }}
                     >
                       {actionLabel}<ArrowUpRight size={17} />
@@ -408,34 +530,75 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
 
           {tab === 'My circles' && (
             <section className="app-circle-section">
-              <div className="app-section-title"><div><h2>Deployed circle</h2><p>One circle in your workspace</p></div></div>
-              <div className="circle-list-card"><span className="circle-list-icon"><Users size={22} /></span><div><h3>The Lagos Collective</h3><p>{amount} USDC per round · {members.length} members</p></div><strong>Round {Math.min((circle?.round || 0) + 1, members.length || 1)} / {members.length || 3}</strong><button onClick={() => setTab('Overview')}>View <ChevronRight size={15} /></button></div>
+              <div className="app-section-title"><div><h2>Registered circles</h2><p>Invitations use the wallet addresses agreed at creation.</p></div></div>
+              {wallet.circles.filter(item => !address || item.members.includes(address)).map(item => <div className="circle-list-card" key={item.id}><span className="circle-list-icon"><Users size={22} /></span><div><h3>{item.name}</h3><p>{money(item.terms.amount)} per round · {item.members.length} members</p></div><button onClick={() => { wallet.selectCircle(item.id); setTab('Overview'); }}>View <ChevronRight size={15} /></button><button onClick={() => { const url = new URL(window.location.href); url.searchParams.set('circle', item.id); void navigator.clipboard.writeText(url.toString()).then(() => onNotify('Invitation link copied. Only invited wallets can join.')).catch(() => onNotify(url.toString())); }}>Copy invitation</button></div>)}
             </section>
           )}
 
           {tab === 'Activity' && (
             <section className="activity-table">
-              {wallet.transactions.length === 0 && <div className="activity-row"><span className="activity-kind"><Clock3 size={16} /></span><div><strong>No wallet transactions in this session</strong><small>Wallet transaction attempts will appear here.</small></div></div>}
-              {wallet.transactions.map(transaction => <div className="activity-row" key={transaction.hash}><span className="activity-kind">{transaction.status === 'SUCCESS' ? <Check size={16} /> : <Clock3 size={16} />}</span><div><strong>{transaction.method} · {transaction.status}</strong><small><a href={`https://stellar.expert/explorer/testnet/tx/${transaction.hash}`} target="_blank" rel="noreferrer">{short(transaction.hash)}</a></small></div>{transaction.status === 'PENDING' && <button disabled={wallet.busy} onClick={() => void wallet.recheck(transaction)}>Check status</button>}</div>)}
+              {wallet.activity.map(event => <div className="activity-row" key={event.id}><span className="activity-kind"><Check size={16} /></span><div><strong>{event.kind} · ledger {event.ledger}</strong><small><a href={`https://stellar.expert/explorer/testnet/tx/${event.transactionHash}`} target="_blank" rel="noreferrer">{short(event.transactionHash)}</a></small></div></div>)}
+              {wallet.transactions.length === 0 && wallet.activity.length === 0 && <p>No recorded activity yet. Confirmed events appear after the indexer runs.</p>}
+              {wallet.transactions.map(transaction => <div className="activity-row" key={transaction.hash}><span className="activity-kind">{transaction.status === 'SUCCESS' ? <Check size={16} /> : <Clock3 size={16} />}</span><div><strong>{methodLabels[transaction.method] || transaction.method} · {transaction.status}</strong><small><a href={`https://stellar.expert/explorer/testnet/tx/${transaction.hash}`} target="_blank" rel="noreferrer">{short(transaction.hash)}</a></small></div>{(['PENDING', 'UNKNOWN'].includes(transaction.status) || transaction.registrationPending) && <button disabled={wallet.busy} onClick={() => void wallet.recheck(transaction)}>Check status</button>}</div>)}
             </section>
           )}
         </div>
       </main>
+      <nav className="app-mobile-nav" aria-label="Application navigation">
+        {appTabs.map(({ icon: NavIcon, label }) => (
+          <button key={label} className={tab === label ? 'active' : ''} aria-current={tab === label ? 'page' : undefined} onClick={() => navigate(label)}>
+            <NavIcon size={18} /><span>{label}</span>
+          </button>
+        ))}
+        <button onClick={onHome}><ArrowUpRight size={18} /><span>Website</span></button>
+      </nav>
       {children}
     </div>
   );
 }
 
-function Modal({ kind, wallet, onClose, onConnect, onReview }: { kind: 'wallet' | 'create'; wallet: WalletSession; onClose: () => void; onConnect: () => void; onReview: () => void }) {
+function Modal({ kind, wallet, onClose, onConnect }: { kind: 'wallet' | 'create'; wallet: WalletSession; onClose: () => void; onConnect: () => void }) {
   const walletConnected = Boolean(wallet.address);
+  const dialogRef = useRef<HTMLElement>(null);
+  const [name, setName] = useState('');
+  const [memberAddresses, setMemberAddresses] = useState(wallet.address || '');
+  const [deposit, setDeposit] = useState('0.5');
+  const [penalty, setPenalty] = useState('0.25');
+  const [roundSeconds, setRoundSeconds] = useState(86400);
+  const [formError, setFormError] = useState('');
+  const [contribution, setContribution] = useState('50');
+  const members = memberAddresses.split(/[\s,]+/).filter(Boolean);
+  let estimate = '0';
+  try { estimate = scaleUnits(tokenUnits(contribution), members.length); } catch { /* Validation explains incomplete values on submit. */ }
+
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const node = dialogRef.current;
+    const focusable = () => Array.from(node?.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ) ?? []);
+    (focusable()[0] ?? node)?.focus();
+    const trap = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || !node) return;
+      const items = focusable();
+      if (items.length === 0) { event.preventDefault(); node.focus(); return; }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    };
+    document.addEventListener('keydown', trap);
+    return () => { document.removeEventListener('keydown', trap); previous?.focus(); };
+  }, [kind]);
+
   if (kind === 'wallet') {
     return (
       <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-        <section className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" onMouseDown={(event) => event.stopPropagation()}>
+        <section ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-description" tabIndex={-1} onMouseDown={(event) => event.stopPropagation()}>
           <button className="modal-close" aria-label="Close dialog" onClick={onClose}><X size={20} /></button>
           <span className="modal-icon"><Wallet size={24} /></span>
           <h2 id="modal-title">{walletConnected ? 'Varial connected' : 'Connect your wallet'}</h2>
-          <p>{wallet.error || (walletConnected ? `${wallet.address} · Stellar Testnet. Each transaction requires your approval in Varial.` : 'Connect the Varial browser extension on Stellar Testnet. Your private keys stay in your wallet.')}</p>
+          <p id="modal-description">{wallet.error || (walletConnected ? `${wallet.address} · Stellar Testnet. Each transaction requires your approval in Varial.` : 'Connect the Varial browser extension on Stellar Testnet. Your private keys stay in your wallet.')}</p>
           <button className="button-gold full-width" disabled={wallet.busy} onClick={onConnect}>{wallet.busy ? 'Waiting for wallet…' : walletConnected ? 'Disconnect from this app' : 'Connect Varial'}<ArrowRight size={17} /></button>
         </section>
       </div>
@@ -443,16 +606,32 @@ function Modal({ kind, wallet, onClose, onConnect, onReview }: { kind: 'wallet' 
   }
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" onMouseDown={(event) => event.stopPropagation()}>
+      <section ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-description" tabIndex={-1} onMouseDown={(event) => event.stopPropagation()}>
         <button className="modal-close" aria-label="Close dialog" onClick={onClose}><X size={20} /></button>
         <span className="modal-icon"><Users size={24} /></span>
         <h2 id="modal-title">Create a savings circle</h2>
-        <form onSubmit={(event) => { event.preventDefault(); onReview(); onClose(); }}>
-          <label>Circle name<input required placeholder="e.g. Weekend Savers" /></label>
-          <div className="form-grid"><label>Members<input required type="number" min="2" max="12" defaultValue="3" /></label><label>Contribution (USDC)<input required type="number" min="1" step="0.01" defaultValue="50" /></label></div>
-          <label>Frequency<select defaultValue="Monthly"><option>Weekly</option><option>Monthly</option></select></label>
-          <div className="review-box"><span>Estimated round pot</span><strong>150 USDC</strong></div>
-          <button className="button-gold full-width" type="submit">Review circle <ArrowRight size={17} /></button>
+        <p id="modal-description">Deploy immutable terms on Stellar Testnet. Each invited member must sign to join and pay their deposit.</p>
+        <form onSubmit={async event => {
+          event.preventDefault(); setFormError('');
+          try {
+            const { parseCreateInput } = await import('../lib/stellar/creation');
+            const form = { name, members, amount: contribution, deposit, penalty, roundSeconds };
+            parseCreateInput({ ...form, source: wallet.address });
+            if (await wallet.create(form)) onClose();
+          } catch (error) { setFormError(error instanceof Error ? error.message : 'Check the circle details.'); }
+        }}>
+          <label>Circle name<input required maxLength={64} value={name} onChange={event => setName(event.target.value)} placeholder="e.g. Weekend Savers" /></label>
+          <label>Invited public G-addresses, in payout order (2–10, including yours)<textarea required rows={4} value={memberAddresses} onChange={event => setMemberAddresses(event.target.value)} /></label>
+          <div className="form-grid">
+            <label>Contribution ({wallet.token.code})<input required inputMode="decimal" value={contribution} onChange={(event) => setContribution(event.target.value)} /></label>
+            <label>Security deposit<input required inputMode="decimal" value={deposit} onChange={event => setDeposit(event.target.value)} /></label>
+            <label>Fixed missed-round penalty<input required inputMode="decimal" value={penalty} onChange={event => setPenalty(event.target.value)} /></label>
+          </div>
+          <label>Round / enrollment period<select value={roundSeconds} onChange={event => setRoundSeconds(Number(event.target.value))}><option value={300}>5 minutes (demo)</option><option value={86400}>Daily</option><option value={604800}>Weekly</option><option value={2592000}>Monthly (30 days)</option></select></label>
+          <div className="review-box"><span>Round pot · {members.length} members</span><strong>{formatToken(estimate, wallet.token.decimals, wallet.token.code)}</strong></div>
+          <p className="modal-note">Deployment includes storage rent, capped at 50 test XLM; review the actual fee in your wallet. Members agree to the displayed order and terms by joining. Deposits reduce losses; they do not guarantee future contributions after an early payout.</p>
+          {(formError || wallet.error) && <p role="alert">{formError || wallet.error}</p>}
+          <button className="button-gold full-width" type="submit" disabled={!walletConnected || wallet.busy}>{!walletConnected ? 'Connect your wallet first' : wallet.busy ? 'Confirm deployment in Varial…' : 'Create circle on testnet'}</button>
         </form>
       </section>
     </div>

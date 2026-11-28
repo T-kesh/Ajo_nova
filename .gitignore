@@ -8,3 +8,4 @@ agents.md
 contracts/target/
 contracts/**/test_snapshots/
 contracts/scripts/__pycache__/
+.data/

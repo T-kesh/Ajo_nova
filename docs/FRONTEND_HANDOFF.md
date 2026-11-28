@@ -1,24 +1,42 @@
 # AjoNova backend and wallet handoff
 
-The API runs independently of the dashboard. It currently serves the single deployed testnet circle recorded in `contracts/deployments/testnet.json`. It does not require a database or access to local CLI signing identities.
+The API supports multiple registered testnet circles. The default corrected deployment is recorded in `contracts/deployments/demo-v2.json`. A persistent SQLite registry stores immutable circle metadata, invitations, creation intents and indexed events. The web server holds no signing keys; the separate CLI maintenance worker uses a local testnet identity. See [operations](OPERATIONS.md) for storage and worker hosting.
 
 ## Wallet choice
 
 Use `@stellar/stellar-sdk` for Stellar transaction construction, RPC submission, and status. For the first browser wallet connection, use Varial (formerly Freighter). If multi-wallet support is needed, evaluate [Stellar Wallets Kit](https://github.com/stellar/ecosystem-resources/blob/main/wallet-integration/stellar-wallets-kit.md); WalletConnect can be added for compatible mobile wallets. [Viem](https://viem.sh/) targets Ethereum/EVM and is not the Stellar SDK.
 
-The frontend now uses the current `@stellar/varial-sdk` extension API. `lib/wallet/provider.ts` loads its default export explicitly to handle the published UMD/CJS package correctly. `lib/wallet/varial.ts` validates permission, account and testnet selection, with a bounded detection retry on explicit connection. `lib/wallet/use-wallet.ts` manages connection state and the app's existing controls. Wallet connection alone is not an authenticated application session; profiles and invitations will need signed login challenges when those features are introduced.
+The frontend now uses the current `@stellar/varial-sdk` extension API. `lib/wallet/provider.ts` loads its default export explicitly to handle the published UMD/CJS package correctly. `lib/wallet/varial.ts` validates permission, account and testnet selection, with a bounded detection retry on explicit connection. `lib/wallet/use-wallet.ts` manages connection state and the app's existing controls. Wallet connection alone is not an authenticated application session. Invitations are immutable wallet-address lists bound to a signed deployment; joining requires the invited wallet signature. Editable profiles would need a separate signed login flow.
 
 ## Browser integration
 
-Open the app, select **Connect wallet**, then **Connect Varial**, and approve the extension's access request. The app shows the connected public address. Its disconnect action clears this app's local preference; it does not revoke extension permissions. Only a reconnection preference is saved locally, never a seed phrase or secret key. Silent restoration only runs after a previous explicit connection, and never opens a new approval prompt.
+Open the app, select **Connect wallet**, then **Connect Varial**, and approve the extension's access request. The app shows the connected public address. Its disconnect action clears this app's local preference; it does not revoke extension permissions. The reconnection preference and public transaction recovery records are saved locally, never a seed phrase, secret key or signed transaction. Silent restoration only runs after a previous explicit connection, and never opens a new approval prompt.
 
-Account and network selection are checked periodically while the app is open and again immediately before and after signing. Wrong-network connections are rejected. The existing app circle reads live state, while the landing-page illustration remains simulated. No CSS or layout redesign is included.
+Account and network selection are checked periodically while the app is open and again immediately before and after signing. Wrong-network connections are rejected. The existing app circle reads live state, while the landing-page illustration remains simulated. Polling pauses while the tab is hidden and refreshes as soon as it becomes visible again.
 
-The existing circle action button selects enrollment/deposit, contribution, claim, or expired-circle settlement according to on-chain state. Nonmember wallets can connect but cannot join, contribute, or claim from the fixed-member circle. Circle creation remains unconnected and reports that limitation rather than pretending to deploy a circle.
+The existing circle action button selects enrollment/deposit, contribution, claim, or expired-circle settlement according to on-chain state. Nonmember wallets can connect but cannot join, contribute, or claim from the fixed-member circle. Circle creation deploys a new contract with 2–10 invited wallets in payout order, configurable deposits and penalties, and a daily, weekly, monthly or short demo period. Copy invitation shares a circle-specific URL. The connected creator must be included in the member list.
 
-The client validates the actual prepared transaction's contract, action, member and round before requesting a signature. It compares signed and unsigned transaction hashes before submission. It retains the transaction hash before the send attempt so an ambiguous network error does not cause an automatic resubmission. Activity displays transaction attempts from this session, with a status recheck for pending transactions; this history does not persist after a page reload. Only a successful RPC receipt is displayed as success. A busy RPC that declines to enqueue a transaction is displayed as `NOT_SUBMITTED`.
+The client validates the actual prepared transaction's contract, action, member and round before requesting a signature. It compares signed and unsigned transaction hashes before submission. It retains the transaction hash before the send attempt so an ambiguous network error does not cause an automatic resubmission. Public transaction hashes, source, sequence, expiry and creation-intent identifiers persist in versioned local storage before broadcasting. Reloaded pending attempts are reconciled automatically while connected. Signed XDR and secrets are never stored. Activity also reads confirmed events from the persistent index. Only a successful RPC receipt is displayed as success. A busy RPC that declines to enqueue a transaction is displayed as `NOT_SUBMITTED`.
 
-The automated tests mock extension and RPC responses. Manual extension approval and an end-to-end transaction with funded member wallets still need to be checked in a browser. No automated test signs with or exports the locally generated demo identities.
+The automated tests mock extension and RPC responses. Manual extension approval and an end-to-end transaction with funded member wallets still need to be checked in a browser. The explicit CLI smoke script signs only with the existing local demo identity, without exporting its key. Mocked browser tests never access that identity.
+
+## Frontend display and accessibility
+
+Token amounts are formatted from base-unit decimal strings with `lib/format.ts`, using `BigInt` rather than floating point. The token code and decimals come from `/api/config`; the deployment values are used only while that request is in flight. A non-zero balance below one cent is shown as `<0.01` instead of rounding to zero.
+
+Circle state includes `PayoutPending`. When a round's payout transfer fails, the app labels the circle **Payout pending** and offers a permissionless `retry_payout` bound to the current round. An expired pending payout offers `cancel_expired` instead. Membership is not required for either action, though the source account still pays the fee.
+
+The landing page illustration is simulated, but its member statuses now match the selected round's collected amount instead of showing every member as confirmed.
+
+Accessibility and responsiveness notes:
+
+- Dialogs trap Tab, focus the first control on open, restore focus to the trigger on close, and expose `aria-describedby`.
+- Each screen has a skip link; switching from the landing page to the app moves focus to the app heading.
+- Active navigation uses `aria-current="page"`; the round switcher is a labelled group.
+- Error toasts announce with `role="alert"` and use an error icon; informational toasts remain `role="status"`.
+- At 560 px and below the sidebar is replaced by a fixed bottom navigation bar.
+
+`next.config.ts` sets `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, and `Cross-Origin-Opener-Policy`. A nonce-based Content-Security-Policy is still required before public launch; the Google Fonts import should also move to `next/font` at that point.
 
 ## Run the API
 
@@ -39,6 +57,14 @@ Validation: `npm test`, `npm run typecheck`, `npm run build`.
 | `GET /api/circle` | Fresh RPC simulation of `get_circle`; returns current chain state and observed ledger. Sends no transaction, so simulated TTL changes do not persist. |
 | `POST /api/transactions/prepare` | Validate an action, fetch the source sequence and current fees, simulate it, and return assembled unsigned XDR for wallet signing. Sends no transaction. |
 | `GET /api/transactions/{hash}` | Return RPC transaction status and available ledger/return value. A `NOT_FOUND` response can mean not yet seen or outside RPC retention, rather than definitive failure. |
+| `GET /api/circles?member=G...` | Registered circles, optionally filtered by invited wallet. |
+| `POST /api/circles/prepare` | Prepare deployment with `{source,name,members,amount,deposit,penalty,roundSeconds}`. Monetary inputs are decimal strings; metadata is bound into the signed deployment salt. |
+| `POST /api/circles/register` | Verify `{intentId,transactionHash}` against a successful signed deployment before adding its immutable registry record. |
+| `GET /api/circles/{id}` | Fresh state for a registered circle. |
+| `POST /api/circles/{id}/prepare` | Prepare an action for that circle, enforcing its actual member list. |
+| `GET /api/circles/{id}/activity` | Indexed events, cursor and any known RPC retention gap. |
+| `POST /api/transactions/reconcile` | Resolve a saved hash using RPC, Horizon, ledger time and source sequence. Timeout alone never means failure. |
+| `GET /api/worker/status` | Last maintenance/indexing run and errors; cannot trigger signing. |
 
 All endpoints disable caching. HTTP status codes distinguish malformed input (400), forbidden origins/members (403), an unfunded account or required restoration (409), invalid content type (415), body size (413), simulation failure (422), and RPC unavailability (503). Errors have the shape `{ "error": { "code": "...", "message": "..." } }`. Unsupported methods, arbitrary contract/RPC overrides, and secret-key fields are rejected. Requests are limited to 4 KB. Monetary values and large ledger integers are decimal strings: never convert token amounts to JavaScript floating-point values.
 
@@ -52,7 +78,7 @@ The body for preparation is:
 }
 ```
 
-Allowed methods: `join`, `contribute`, `claim`, `flag_missed`, `cancel_expired`. Supply `round` only for `contribute`. It is zero-based and must come from current circle state. For member actions, `source` is both the transaction signer and the contract's member argument; the caller cannot supply another member. Expiry actions are permissionless but still need a funded source account to pay fees.
+Allowed methods: `join`, `contribute`, `claim`, `flag_missed`, `cancel_expired`, `retry_payout`, `maintain`. Supply `round` only for `contribute` and `retry_payout`. It is zero-based and must come from current circle state. For member actions, `source` is both the transaction signer and the contract's member argument; the caller cannot supply another member. Expiry actions and `retry_payout` are permissionless but still need a funded source account to pay fees.
 
 A successful response includes `unsignedXdr`, `source`, `networkPassphrase`, `rpcUrl`, `contractId`, `method`, `feeStroops`, `minResourceFeeStroops`, `expiresAt` (Unix seconds), and `simulatedAtLedger`. Transactions expire after approximately 120 seconds. Prepare and submit one transaction at a time per source account; if time or sequence has changed, prepare a new transaction and request a new wallet signature.
 
@@ -88,4 +114,4 @@ The deployed circle has three fixed local-demo addresses. A newly created Varial
 
 At deployment, the demo accounts had test XLM and USDC trustlines but no test USDC. Join preparation will fail simulation until a deposit can be paid; after the enrollment deadline it will also fail. See [funding and enrollment details](../contracts/DEPLOYMENT.md). Simulation success is not a guarantee of later ledger success if state changes before submission.
 
-This increment does not include a metadata registry, persistent activity index, profiles, authentication sessions, invitations, deadline automation, arbitrary circle creation, or visual redesign. Public hosting should apply request-rate limits at the hosting layer to protect its RPC budget.
+Profiles, general authentication sessions and passkey login remain outside this increment. The registry, invitation links, circle deployment, persistent event indexing and permissionless maintenance are implemented. Continuous automation requires an always-on worker and persistent storage; see [operations](OPERATIONS.md). Browser approval and a funded three-member demonstration remain manual verification steps.

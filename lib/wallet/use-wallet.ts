@@ -1,7 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchCircle, submitAction, waitForTransaction, type CircleState, type Submission } from './client';
+import { apiJson, fetchActivity, fetchCircle, fetchCircles, fetchToken, finaliseCreation, submitAction, submitCreation, type CircleForm, type CircleState, type Submission, type TokenInfo } from './client';
+import { decodeHistory, historyKey, unresolved } from './history';
+import { stellarConfig } from '../stellar/config';
+import type { CircleRecord, IndexedEvent } from '../registry/store';
 import { readVarial, signWithVarial } from './varial';
 import { loadVarialProvider } from './provider';
 import type { Method } from '../stellar/transaction';
@@ -16,22 +19,66 @@ export function useWallet(active: boolean) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [circle, setCircle] = useState<CircleState | null>(null);
+  const [token, setToken] = useState<TokenInfo>({ code: 'USDC', decimals: 7 });
   const [transactions, setTransactions] = useState<Submission[]>([]);
+  const [circles, setCircles] = useState<CircleRecord[]>([]);
+  const [selected, setSelected] = useState<string>(stellarConfig.contractId);
+  const [metadata, setMetadata] = useState<CircleRecord | null>(null);
+  const [activity, setActivity] = useState<IndexedEvent[]>([]);
+  const [freshAt, setFreshAt] = useState(0);
+  const history = useRef<Submission[]>([]);
+  const selectedRef = useRef(selected);
+  const updateHistory = useCallback((change: (items: Submission[]) => Submission[]) => {
+    const next = change(history.current).slice(0, 100);
+    // Persist before broadcasting, so a page close cannot silently lose a payment.
+    localStorage.setItem(historyKey, JSON.stringify(next));
+    history.current = next; setTransactions(next);
+  }, []);
+  const selectCircle = useCallback((id: string) => {
+    selectedRef.current = id; setSelected(id); setCircle(null); setMetadata(null); setActivity([]); lastLedger.current = 0; setFreshAt(0);
+    const url = new URL(window.location.href); url.searchParams.set('circle', id); window.history.replaceState(null, '', url);
+  }, []);
   const lock = useRef(false);
   const generation = useRef(0);
   const lastLedger = useRef(0);
 
   const refresh = useCallback(async () => {
-    try { const result = await fetchCircle(); if (result.ledger >= lastLedger.current) { lastLedger.current = result.ledger; setCircle(result.circle); } }
+    const id = selectedRef.current;
+    try {
+      const result = await fetchCircle(id);
+      if (id === selectedRef.current && result.ledger >= lastLedger.current) { lastLedger.current = result.ledger; setCircle(result.circle); setMetadata(result.metadata); setFreshAt(Date.now()); }
+      const [list, events] = await Promise.all([fetchCircles(), fetchActivity(id)]);
+      setCircles(list); if (id === selectedRef.current) setActivity(events);
+    }
     catch (error) { setError(message(error)); }
   }, []);
 
   useEffect(() => {
     if (!active) return;
     void refresh();
-    const timer = setInterval(() => void refresh(), 15000);
-    return () => clearInterval(timer);
-  }, [active, refresh]);
+    const tick = () => { if (document.visibilityState === 'visible') void refresh(); };
+    const timer = setInterval(tick, 15000);
+    // Refresh as soon as the tab is visible again instead of waiting for the interval.
+    const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+  }, [active, refresh, selected]);
+
+  useEffect(() => {
+    try { const values = decodeHistory(localStorage.getItem(historyKey)); history.current = values; setTransactions(values); } catch { /* Signing will fail safely if persistence is unavailable. */ }
+    const id = new URL(window.location.href).searchParams.get('circle');
+    if (id && /^C[A-Z2-7]{55}$/.test(id)) selectCircle(id);
+    const sync = (event: StorageEvent) => { if (event.key === historyKey) { const values = decodeHistory(event.newValue); history.current = values; setTransactions(values); } };
+    window.addEventListener('storage', sync); return () => window.removeEventListener('storage', sync);
+  }, [selectCircle]);
+
+  // Token metadata drives display formatting; the contract is the source of truth for amounts.
+  useEffect(() => {
+    if (!active) return;
+    let mounted = true;
+    void fetchToken().then(value => { if (mounted) setToken(value); }).catch(() => { /* Keep the deployment defaults. */ });
+    return () => { mounted = false; };
+  }, [active]);
 
   useEffect(() => {
     let mounted = true;
@@ -47,10 +94,11 @@ export function useWallet(active: boolean) {
     let stopped = false;
     const version = generation.current;
     const timer = setInterval(async () => {
-      if (lock.current) return;
+      // Extension calls are relatively expensive; do not probe a hidden tab.
+      if (lock.current || document.visibilityState !== 'visible') return;
       try { const current = await readVarial(await provider(), false); if (!stopped && generation.current === version) setAddress(current); }
       catch (error) { if (!stopped && generation.current === version) { setAddress(null); setError(message(error)); } }
-    }, 3000);
+    }, 5000);
     return () => { stopped = true; clearInterval(timer); };
   }, [address, active]);
 
@@ -69,14 +117,14 @@ export function useWallet(active: boolean) {
   };
 
   const act = async (method: Method, round?: number) => {
-    if (!address || lock.current || transactions.some(tx => tx.status === 'PENDING')) return;
+    if (!address || lock.current || history.current.some(tx => tx.source === address && unresolved(tx))) return;
     const source = address;
     lock.current = true; setBusy(true); setError('');
     try {
       const result = await submitAction(source, method, round,
         async xdr => signWithVarial(await provider(), xdr, source),
-        hash => setTransactions(items => [{ hash, method, status: 'PENDING' }, ...items]));
-      setTransactions(items => items.map(tx => tx.hash === result.hash ? result : tx));
+        (hash, context) => updateHistory(items => [{ hash, method, status: 'PENDING', ...context }, ...items]), selectedRef.current);
+      updateHistory(items => items.map(tx => tx.hash === result.hash ? result : tx));
       if (result.status === 'FAILED') setError('Stellar rejected or failed the transaction. No success was recorded.');
       if (result.status === 'NOT_SUBMITTED') setError('Stellar is busy and did not accept this transaction. Try again.');
       await refresh();
@@ -84,18 +132,43 @@ export function useWallet(active: boolean) {
     finally { lock.current = false; setBusy(false); }
   };
 
-  const recheck = async (transaction: Submission) => {
+  const recheck = useCallback(async (transaction: Submission) => {
     if (lock.current) return;
     lock.current = true; setBusy(true); setError('');
     try {
-      const result = await waitForTransaction(transaction.hash, transaction.method);
-      setTransactions(items => items.map(tx => tx.hash === result.hash ? result : tx));
+      const status = await apiJson<{ status: Submission['status'] }>('/api/transactions/reconcile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(transaction) });
+      const result = { ...transaction, status: status.status };
+      if (result.status === 'SUCCESS' && result.intentId) {
+        try { await finaliseCreation(result); result.registrationPending = false; } catch { result.registrationPending = true; }
+      }
+      updateHistory(items => items.map(tx => tx.hash === result.hash ? result : tx));
       await refresh();
     } catch (error) { setError(message(error)); }
     finally { lock.current = false; setBusy(false); }
+  }, [refresh, updateHistory]);
+
+  useEffect(() => {
+    if (!active || !address) return;
+    const timer = setInterval(() => { const tx = history.current.find(tx => tx.source === address && unresolved(tx)); if (tx && !lock.current) void recheck(tx); }, 15000);
+    return () => clearInterval(timer);
+  }, [active, address, recheck]);
+
+  const create = async (form: Omit<CircleForm, 'source'>) => {
+    if (!address || lock.current || history.current.some(tx => tx.source === address && unresolved(tx))) return false;
+    const source = address;
+    lock.current = true; setBusy(true); setError('');
+    try {
+      const result = await submitCreation({ ...form, source }, async xdr => signWithVarial(await provider(), xdr, source),
+        (hash, context) => updateHistory(items => [{ hash, method: 'create', status: 'PENDING', ...context }, ...items]));
+      updateHistory(items => items.map(tx => tx.hash === result.hash ? result : tx));
+      if (result.status === 'SUCCESS' && !result.registrationPending && result.contractId) { selectCircle(result.contractId); await refresh(); return true; }
+      setError(result.status === 'FAILED' ? 'Deployment failed. Check your XLM balance and retry.' : 'Deployment is awaiting confirmation. Its receipt is saved under Activity.');
+    } catch (error) { setError(message(error)); }
+    finally { lock.current = false; setBusy(false); }
+    return false;
   };
 
-  return { address, busy, error, circle, transactions, connect, disconnect, act, recheck };
+  return { address, busy, error, circle, token, transactions, connect, disconnect, act, recheck, create, circles, selected, selectCircle, metadata, activity, freshAt };
 }
 
 export type WalletSession = ReturnType<typeof useWallet>;

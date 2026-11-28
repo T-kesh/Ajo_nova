@@ -68,6 +68,15 @@ test('builds an unsigned transaction bound to testnet, the pinned contract, sign
   assert.ok(Number(tx.timeBounds!.maxTime) <= Date.now() / 1000 + 121);
 });
 
+test('binds payout retries to a round for any funded source', () => {
+  const outsider = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
+  const input = parsePrepareInput({ source: outsider, method: 'retry_payout', round: 1 });
+  const invocation = invocationOf(buildInvocation(new Account(outsider, '0'), input, '100'));
+  assert.equal(invocation.functionName.toString(), 'retry_payout');
+  assert.deepEqual(invocation.args.map(value => scValToNative(value)), [1]);
+  for (const round of [-1, 3, 0.5, '1', null, undefined]) assert.throws(() => parsePrepareInput({ source: outsider, method: 'retry_payout', round }), ApiError);
+});
+
 test('permissionless expiry calls carry no forged member authorization argument', () => {
   const input = parsePrepareInput({ source, method: 'cancel_expired' });
   const tx = buildInvocation(new Account(source, '0'), input, '100');
@@ -85,6 +94,7 @@ test('preserves i128 values as decimal strings in JSON', () => {
 test('normalises Soroban status tuples and rejects incompatible circle responses', () => {
   assert.deepEqual(normaliseCircleState({ status: ['Forming'], deposit: BigInt(5000000) }), { status: 'Forming', deposit: '5000000' });
   assert.deepEqual(normaliseCircleState({ status: 'Active' }), { status: 'Active' });
+  assert.deepEqual(normaliseCircleState({ status: ['PayoutPending'] }), { status: 'PayoutPending' });
   assert.throws(() => normaliseCircleState({ status: ['Unknown'] }), ApiError);
   assert.throws(() => normaliseCircleState(null), ApiError);
 });
