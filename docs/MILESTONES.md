@@ -75,3 +75,11 @@ Creation now retains the draft during wallet connection, adds the first connecte
 
 Verification: **41 unit tests, 19 browser scenarios, typecheck and the production build pass**. Browser scenarios exercise the installed Varial SDK bridge with a simulated wallet and chain: deployment, join, contribution, claim, payout retry, expiry refunds, rejection, wrong network, insufficient balance, receipt recovery, navigation and mobile layout. No real private keys or funds are used by this suite. A live testnet worker dry run completed without errors or chain writes. Actual extension approval, funded USDC transfers and continuous worker hosting remain separate operational checks.
 
+## Local workspace UI refinement — 28 November 2026
+
+Refined the existing dark/gold workspace: clearer page hierarchy and descriptions, consistent card radii and spacing, icon-labelled statistics, state-appropriate badge colors, aligned circle-list actions, and readable deposit/penalty details. Activity now uses plain-language event and receipt labels, colored confirmation/error states, styled status-check controls and structured empty states. Added mobile-specific list layouts, consistent focus/hover feedback and wallet-dialog address wrapping.
+
+Added desktop/mobile checks across Overview, My circles and Activity, including horizontal-overflow assertions and review screenshots. Changes are intentionally kept local for review, without a push.
+
+Verification: production build and all 21 browser scenarios passed. Reviewed 390px mobile and 1440px desktop screenshots; tightened the savings diagram's SVG styles so member-status icons retain their intended size.
+

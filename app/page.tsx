@@ -69,6 +69,8 @@ const methodLabels: Record<Submission['method'], string> = {
   maintain: 'Maintain',
   create: 'Create circle',
 };
+const receiptLabels: Record<Submission['status'], string> = { SUCCESS: 'Confirmed', FAILED: 'Failed', PENDING: 'Awaiting confirmation', NOT_SUBMITTED: 'Not submitted', EXPIRED: 'Expired', UNKNOWN: 'Needs review' };
+const eventLabels: Record<string, string> = { joined: 'Member joined', paid: 'Contribution received', payout: 'Round paid out', deferred: 'Payout awaiting retry', missed: 'Missed contribution', penalty: 'Deposit penalty applied', cancel: 'Circle settled', claimed: 'Refund or deposit claimed' };
 
 const appTabs = [
   { icon: LayoutDashboard, label: 'Overview' },
@@ -489,19 +491,19 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
           {pending && <p className="app-notice">A transaction needs confirmation. Open Activity to check its status before starting another.</p>}
           {wallet.metadata?.legacy && <p>This earlier demo uses the old contract. Create a new circle to use the corrected savings flow.</p>}
           <div className="app-page-heading">
-            <div><p>AJO NOVA / {tab.toUpperCase()}</p><h1 id="app-heading" tabIndex={-1}>{tab === 'Overview' ? greeting : tab === 'My circles' ? 'Your circles.' : 'Circle activity.'}</h1></div>
+            <div><p>AJO NOVA / {tab.toUpperCase()}</p><h1 id="app-heading" tabIndex={-1}>{tab === 'Overview' ? greeting : tab === 'My circles' ? 'Your circles.' : 'Circle activity.'}</h1><span className="page-description">{tab === 'Overview' ? 'Your people. Your progress. One shared goal.' : tab === 'My circles' ? 'A place for every group you save with.' : 'Follow your circle, one confirmed payment at a time.'}</span></div>
             <button className="button-gold" onClick={onCreate}><Plus size={17} />Create circle</button>
           </div>
 
           {tab === 'Overview' && (
             <>
               <section className="app-stat-grid">
-                <article><span>Confirmed contributions</span><strong>{money(collected)}</strong><small>{circle ? 'Current round, on-chain' : 'Loading on-chain state'}</small></article>
-                <article><span>Circle status</span><strong>{status}</strong><small>Selected circle · on-chain</small></article>
-                <article><span>Round pot</span><strong>{money(pot)}</strong><small>{recipientName}</small></article>
+                <article><span><Check size={15} />Confirmed contributions</span><strong>{money(collected)}</strong><small>{circle ? `${circle.paid.length} of ${circle.members.length} members paid this round` : 'Loading on-chain state'}</small></article>
+                <article><span><Users size={15} />Circle status</span><strong className="stat-status" data-status={circle?.status}>{status}</strong><small>Selected circle · on-chain</small></article>
+                <article><span><Wallet size={15} />Round pot</span><strong>{money(pot)}</strong><small>Next recipient · {recipientName}</small></article>
               </section>
               <section className="app-circle-section">
-                <div className="app-section-title"><div><h2>{wallet.metadata?.name || 'Savings circle'}</h2><p>Stellar testnet · {members.length} members</p></div><span className="active-label">{status}</span></div>
+                <div className="app-section-title"><div><h2>{wallet.metadata?.name || 'Savings circle'}</h2><p><Users size={12} />{members.length} members<span className="detail-dot">·</span>Stellar testnet</p></div><span className="active-label" data-status={circle?.status}>{status}</span></div>
                 <div className="app-circle-layout">
                   <SavingsCircle
                     members={members}
@@ -518,6 +520,8 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
                     <dl>
                       <div><dt>Target pot</dt><dd>{money(pot)}</dd></div>
                       <div><dt>Current recipient</dt><dd>{recipientName}</dd></div>
+                      <div><dt>Security deposit</dt><dd>{money(circle?.deposit || '0')}</dd></div>
+                      <div><dt>Missed-round penalty</dt><dd>{money(circle?.penalty || '0')}</dd></div>
                       <div><dt>Deadline</dt><dd>{circle && ['Forming', 'Active', 'PayoutPending'].includes(circle.status) ? formatDeadline(circle.deadline) : '—'}</dd></div>
                     </dl>
                     <button
@@ -532,6 +536,7 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
                     >
                       {actionLabel}<ArrowUpRight size={17} />
                     </button>
+                    <p className="transaction-assurance"><ShieldCheck size={13} />Every payment is approved in your wallet.</p>
                   </div>
                 </div>
               </section>
@@ -543,16 +548,17 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
               <div className="app-section-title"><div><h2>Registered circles</h2><p>Invitations use the wallet addresses agreed at creation.</p></div></div>
               {invitationLink && <label className="invitation-share">Copy this invitation link<input readOnly value={invitationLink} onFocus={event => event.currentTarget.select()} /><button onClick={() => setInvitationLink('')}>Done</button></label>}
               {wallet.listError && <p role="alert">{wallet.listError} <button onClick={() => void wallet.refresh()}>Retry circle list</button></p>}
-              {!wallet.listError && wallet.circles.filter(item => !address || item.members.includes(address)).length === 0 && <p>{wallet.refreshing ? 'Loading your circles…' : 'This wallet has no circles yet. Create one or open an invitation link.'}</p>}
+              {!wallet.listError && wallet.circles.filter(item => !address || item.members.includes(address)).length === 0 && <div className="app-empty"><span className="empty-icon"><Users size={25} /></span><h3>{wallet.refreshing ? 'Finding your circles' : 'Your next circle starts here'}</h3><p>{wallet.refreshing ? 'Loading your circles…' : 'This wallet has no circles yet. Create one or open an invitation link.'}</p><button className="button-gold" onClick={onCreate}><Plus size={16} />Create circle</button></div>}
               {wallet.circles.filter(item => !address || item.members.includes(address)).map(item => <div className="circle-list-card" key={item.id}><span className="circle-list-icon"><Users size={22} /></span><div><h3>{item.name}</h3><p>{money(item.terms.amount)} per round · {item.members.length} members</p></div><button onClick={() => { wallet.selectCircle(item.id); setTab('Overview'); }}>View <ChevronRight size={15} /></button><button onClick={() => void copyInvitation(item.id)}>Copy invitation</button></div>)}
             </section>
           )}
 
           {tab === 'Activity' && (
             <section className="activity-table">
-              {wallet.activity.map(event => <div className="activity-row" key={event.id}><span className="activity-kind"><Check size={16} /></span><div><strong>{event.kind} · ledger {event.ledger}</strong><small><a href={`https://stellar.expert/explorer/testnet/tx/${event.transactionHash}`} target="_blank" rel="noreferrer">{short(event.transactionHash)}</a></small></div></div>)}
-              {visibleTransactions.length === 0 && wallet.activity.length === 0 && <p>No recorded activity yet. Confirmed events appear after the indexer runs.</p>}
-              {visibleTransactions.map(transaction => <div className="activity-row" key={transaction.hash}><span className="activity-kind">{transaction.status === 'SUCCESS' ? <Check size={16} /> : <Clock3 size={16} />}</span><div><strong>{methodLabels[transaction.method] || transaction.method} · {transaction.status}{transaction.registrationPending ? ' · Registering circle' : ''}</strong><small><a href={`https://stellar.expert/explorer/testnet/tx/${transaction.hash}`} target="_blank" rel="noreferrer">{short(transaction.hash)}</a></small></div>{(['PENDING', 'UNKNOWN'].includes(transaction.status) || transaction.registrationPending) && <button disabled={wallet.busy} onClick={() => void wallet.recheck(transaction)}>Check status</button>}</div>)}
+              <div className="app-section-title"><div><h2>Payment history</h2><p>Wallet requests and confirmed circle events</p></div><span className="activity-count">{wallet.activity.length + visibleTransactions.length} records</span></div>
+              {wallet.activity.map(event => <div className="activity-row" key={event.id}><span className="activity-kind"><Check size={16} /></span><div><strong>{eventLabels[event.kind] || event.kind}</strong><small><a href={`https://stellar.expert/explorer/testnet/tx/${event.transactionHash}`} target="_blank" rel="noreferrer">View transaction <ArrowUpRight size={11} /></a><span>Ledger {event.ledger}</span></small></div></div>)}
+              {visibleTransactions.length === 0 && wallet.activity.length === 0 && <div className="app-empty"><span className="empty-icon"><Clock3 size={25} /></span><h3>A fresh start</h3><p>No recorded activity yet. Confirmed events appear after the indexer runs.</p></div>}
+              {visibleTransactions.map(transaction => <div className="activity-row" key={transaction.hash}><span className="activity-kind" data-status={transaction.status}>{transaction.status === 'SUCCESS' ? <Check size={16} /> : transaction.status === 'FAILED' ? <AlertTriangle size={16} /> : <Clock3 size={16} />}</span><div><strong>{methodLabels[transaction.method] || transaction.method}<span className="receipt-status" data-status={transaction.status}>{receiptLabels[transaction.status]}</span></strong><small><a href={`https://stellar.expert/explorer/testnet/tx/${transaction.hash}`} target="_blank" rel="noreferrer">{short(transaction.hash)}<ArrowUpRight size={11} /></a>{transaction.registrationPending && <span>Registering circle</span>}</small></div>{(['PENDING', 'UNKNOWN'].includes(transaction.status) || transaction.registrationPending) && <button disabled={wallet.busy} onClick={() => void wallet.recheck(transaction)}>Check status</button>}</div>)}
             </section>
           )}
         </div>

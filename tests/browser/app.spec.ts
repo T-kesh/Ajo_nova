@@ -213,3 +213,13 @@ test('blocked clipboard offers a selectable invitation link', async ({ page }) =
   await page.locator('.circle-list-card').filter({ hasText: 'Invited circle' }).getByRole('button', { name: 'Copy invitation' }).click();
   await expect(page.getByLabel('Copy this invitation link')).toHaveValue(new RegExp(`circle=${invitedId}`));
 });
+
+for (const width of [390, 1440]) test(`refined workspace fits a ${width}px viewport across all tabs`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 }); await setup(page, { connected: true }); await launch(page);
+  await expect(page.getByRole('heading', { name: 'Weekend savers' })).toBeVisible();
+  for (const tab of ['Overview', 'My circles', 'Activity']) {
+    await page.getByRole('button', { name: tab, exact: true }).first().click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: `test-results/ui-${width}-${tab.replace(' ', '-').toLowerCase()}.png`, fullPage: true });
+  }
+});
