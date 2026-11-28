@@ -6,15 +6,16 @@ use soroban_sdk::{
 };
 
 const MAX_MEMBERS: u32 = 10;
-const MAX_ROUND_SECONDS: u64 = 86_400;
-const TTL_THRESHOLD: u32 = 17_280;
-const TTL_EXTEND: u32 = 120_960;
+const MAX_ROUND_SECONDS: u64 = 31 * 86_400;
+const TTL_THRESHOLD: u32 = 604_800;
+const TTL_EXTEND: u32 = 1_209_600;
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Status {
     Forming,
     Active,
+    PayoutPending,
     Completed,
     Cancelled,
 }
@@ -92,6 +93,58 @@ pub struct Payout {
     #[topic]
     pub recipient: Address,
     pub amount: i128,
+}
+
+#[contractevent(topics = ["deferred"])]
+pub struct PayoutDeferred {
+    #[topic]
+    pub round: u32,
+    pub recipient: Address,
+}
+
+fn attempt_payout(env: &Env, circle: &mut Circle) -> Result<bool, Error> {
+    let recipient = circle.members.get(circle.round).unwrap();
+    let pot = circle
+        .amount
+        .checked_mul(circle.members.len() as i128)
+        .ok_or(Error::Overflow)?;
+    if !matches!(
+        token::Client::new(env, &circle.token).try_transfer(
+            &env.current_contract_address(),
+            &recipient,
+            &pot
+        ),
+        Ok(Ok(()))
+    ) {
+        PayoutDeferred {
+            round: circle.round,
+            recipient,
+        }
+        .publish(env);
+        return Ok(false);
+    }
+    Payout {
+        round: circle.round,
+        recipient,
+        amount: pot,
+    }
+    .publish(env);
+    circle.round += 1;
+    circle.paid = Vec::new(env);
+    if circle.round == circle.members.len() {
+        circle.status = Status::Completed;
+        for member in circle.members.iter() {
+            circle.claims.set(member, circle.deposit);
+        }
+    } else {
+        circle.status = Status::Active;
+        circle.deadline = env
+            .ledger()
+            .timestamp()
+            .checked_add(circle.round_seconds)
+            .ok_or(Error::Overflow)?;
+    }
+    Ok(true)
 }
 
 #[contractevent(topics = ["cancel"])]
@@ -288,35 +341,36 @@ impl SavingsCircle {
         }
         .publish(&env);
         if circle.paid.len() == circle.members.len() {
-            let recipient = circle.members.get(circle.round).unwrap();
-            let pot = circle
-                .amount
-                .checked_mul(circle.members.len() as i128)
+            // A blocked recipient must never undo an honest member's contribution.
+            circle.status = Status::PayoutPending;
+            circle.deadline = env
+                .ledger()
+                .timestamp()
+                .checked_add(circle.round_seconds)
                 .ok_or(Error::Overflow)?;
-            token.transfer(&env.current_contract_address(), &recipient, &pot);
-            Payout {
-                round,
-                recipient,
-                amount: pot,
-            }
-            .publish(&env);
-            circle.round += 1;
-            circle.paid = Vec::new(&env);
-            if circle.round == circle.members.len() {
-                circle.status = Status::Completed;
-                for member in circle.members.iter() {
-                    circle.claims.set(member, circle.deposit);
-                }
-            } else {
-                circle.deadline = env
-                    .ledger()
-                    .timestamp()
-                    .checked_add(circle.round_seconds)
-                    .ok_or(Error::Overflow)?;
-            }
+            attempt_payout(&env, &mut circle)?;
         }
         save(&env, &circle);
         Ok(())
+    }
+
+    pub fn retry_payout(env: Env, round: u32) -> Result<bool, Error> {
+        let mut circle = load(&env);
+        if circle.status != Status::PayoutPending || circle.round != round {
+            return Err(Error::WrongStatus);
+        }
+        if env.ledger().timestamp() >= circle.deadline {
+            return Err(Error::RoundExpired);
+        }
+        let paid = attempt_payout(&env, &mut circle)?;
+        save(&env, &circle);
+        Ok(paid)
+    }
+
+    pub fn maintain(env: Env) {
+        load(&env);
+        env.deployer()
+            .extend_ttl(env.current_contract_address(), TTL_THRESHOLD, TTL_EXTEND);
     }
 
     /// Persist missed members independently of refunds, even if a token is frozen.
@@ -341,7 +395,10 @@ impl SavingsCircle {
     /// Members independently claim deposits, refunds, and any compensation.
     pub fn cancel_expired(env: Env) -> Result<(), Error> {
         let mut circle = load(&env);
-        if circle.status != Status::Active && circle.status != Status::Forming {
+        if circle.status != Status::Active
+            && circle.status != Status::Forming
+            && circle.status != Status::PayoutPending
+        {
             return Err(Error::WrongStatus);
         }
         if env.ledger().timestamp() < circle.deadline {

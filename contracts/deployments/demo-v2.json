@@ -1,0 +1,19 @@
+{
+    "id":  "CB4DCZTX7ZMZ42LHLXHUDTRPJ2LNBXSOC4M73AAU774BW26C7JAF7WUP",
+    "name":  "AjoNova v2 demo",
+    "creator":  "GBGR5Y6G6QZGSY7ZUQOZAFDTTLC6MPLK764RDREIU2LKLH5RVZ2HLNDV",
+    "members":  [
+                    "GBGR5Y6G6QZGSY7ZUQOZAFDTTLC6MPLK764RDREIU2LKLH5RVZ2HLNDV",
+                    "GAUZFARDWGTCSI57RO4N6IB4DFSO4X2JXOA5O7NJG6GYBMG2WA5CJGWA",
+                    "GDUIQOKTADYAELHBTMX2DYTFTZ6EAD5BXFWER6YFGP7IYKUCJUCENSB3"
+                ],
+    "terms":  {
+                  "amount":  "10000000",
+                  "deposit":  "5000000",
+                  "penalty":  "2500000",
+                  "round_seconds":  86400
+              },
+    "wasmHash":  "8ac83f69b9b08edc9ca962f1f5f970e4690e4cdcbe1b53794980542a455d56c7",
+    "transactionHash":  "0b1cbf785983857c182efe31e22f8bc2de665b59170652281e9b2ab000743c61",
+    "createdAt":  1795877393190
+}

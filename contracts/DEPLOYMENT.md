@@ -1,10 +1,12 @@
 # Stellar testnet deployment
 
-Contract: [`CD4FVN2SGK2ZPZMJPW2H47HYOB34APHRTFT7MPCEBFU5MYIIH5UPM42C`](https://stellar.expert/explorer/testnet/contract/CD4FVN2SGK2ZPZMJPW2H47HYOB34APHRTFT7MPCEBFU5MYIIH5UPM42C).
+Contract: [`CB4DCZTX7ZMZ42LHLXHUDTRPJ2LNBXSOC4M73AAU774BW26C7JAF7WUP`](https://stellar.expert/explorer/testnet/contract/CB4DCZTX7ZMZ42LHLXHUDTRPJ2LNBXSOC4M73AAU774BW26C7JAF7WUP).
 
-[Deployment transaction](https://stellar.expert/explorer/testnet/tx/927adf8b5f350f40f1c065f4abece81c973bab5e815fc2d26d9f1d0ca2ced83a) confirmed `SUCCESS` in ledger 5969665. The constructor configuration was independently read back and matched the requested token, members, amounts, and duration. The optimized Wasm SHA-256 is `d6dc845c1fee69e833515130252bf7d3e69def235dbe65dfe906892b159f9ed6`.
+[Deployment transaction](https://stellar.expert/explorer/testnet/tx/0b1cbf785983857c182efe31e22f8bc2de665b59170652281e9b2ab000743c61) confirmed `SUCCESS` in ledger 5970752. The constructor configuration was independently read back and matched the requested token, members, amounts, and duration. The optimized Wasm SHA-256 is `8ac83f69b9b08edc9ca962f1f5f970e4690e4cdcbe1b53794980542a455d56c7`.
 
-The [deployment record](deployments/testnet.json) contains only public information. Secret keys remain in the Ubuntu user's Stellar CLI identity store, outside the repository. These generated identities are local demonstration wallets, not the user's Freighter wallets.
+The [deployment record](deployments/demo-v2.json) contains only public information. Secret keys remain in the Ubuntu user's Stellar CLI identity store, outside the repository. These generated identities are local demonstration wallets, not the user's Freighter wallets.
+
+The original deployment remains recorded in `deployments/testnet.json` as a legacy instance. The app now defaults to v2, which retains final contributions when payout is blocked and supports permissionless retries, TTL maintenance and safe pending-payout expiry refunds. See [operations](../docs/OPERATIONS.md) for the worker.
 
 ## Current state and terms
 
@@ -13,7 +15,7 @@ The [deployment record](deployments/testnet.json) contains only public informati
 - Security deposit: **0.5 test USDC** per member.
 - Missed-round penalty: **0.25 test USDC**.
 - Duration: **24 hours** per round; the deployment also starts a 24-hour enrollment window.
-- Enrollment closes **29 November 2026 at 14:19:29 Africa/Lagos**. After that deadline, this instance cannot accept joins; a fresh demonstration needs a new circle instance.
+- Enrollment closes **29 November 2026 at 15:50:04 Africa/Lagos**. After that deadline, this instance cannot accept joins; a fresh demonstration needs a new circle instance.
 - All three wallets have test XLM for transaction fees and the Circle test-USDC trustline. Their USDC balances were zero at deployment; no deposits or contributions have been submitted.
 
 ## Fund the demo
@@ -34,7 +36,7 @@ From Ubuntu / WSL, add `~/.local/bin` to PATH if needed. Each member signs its o
 
 ```sh
 stellar contract invoke --network testnet --source-account ajonova-demo-alice \
-  --id CD4FVN2SGK2ZPZMJPW2H47HYOB34APHRTFT7MPCEBFU5MYIIH5UPM42C \
+  --id CB4DCZTX7ZMZ42LHLXHUDTRPJ2LNBXSOC4M73AAU774BW26C7JAF7WUP \
   --send=yes -- join --member ajonova-demo-alice
 ```
 
@@ -44,7 +46,7 @@ To inspect state without sending a transaction:
 
 ```sh
 stellar contract invoke --network testnet --source-account ajonova-demo-alice \
-  --id CD4FVN2SGK2ZPZMJPW2H47HYOB34APHRTFT7MPCEBFU5MYIIH5UPM42C \
+  --id CB4DCZTX7ZMZ42LHLXHUDTRPJ2LNBXSOC4M73AAU774BW26C7JAF7WUP \
   --send=no -- get_circle
 ```
 

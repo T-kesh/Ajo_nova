@@ -295,22 +295,48 @@ fn new_round_has_new_deadline_and_rejects_stale_signature_arguments() {
 }
 
 #[test]
-fn failed_payout_rolls_back_final_contribution_and_preserves_deposits() {
+fn failed_payout_preserves_final_contribution_and_can_retry() {
     let f = Fixture::new();
     f.start();
     let alice = f.member(0);
     f.client().contribute(&alice, &0);
     f.client().contribute(&f.member(1), &0);
     f.freeze(&alice, true);
-    assert!(f.client().try_contribute(&f.member(2), &0).is_err());
-    assert_eq!(f.balance(&f.member(2)), 990);
-    assert_eq!(f.balance(&f.id), 130);
-    assert_eq!(f.client().get_circle().round, 0);
-    assert_eq!(f.client().get_circle().paid.len(), 2);
-    f.freeze(&alice, false);
     f.client().contribute(&f.member(2), &0);
+    assert_eq!(f.balance(&f.member(2)), 940);
+    assert_eq!(f.balance(&f.id), 180);
+    assert_eq!(f.client().get_circle().round, 0);
+    assert_eq!(f.client().get_circle().paid.len(), 3);
+    assert_eq!(f.client().get_circle().status, Status::PayoutPending);
+    assert!(!f.client().retry_payout(&0));
+    f.freeze(&alice, false);
+    assert!(f.client().retry_payout(&0));
     assert_eq!(f.balance(&f.id), 30);
     assert_eq!(f.balance(&alice), 1_090);
+}
+
+#[test]
+fn blocked_payout_timeout_refunds_everyone_without_misses_or_penalties() {
+    let f = Fixture::new();
+    f.start();
+    f.client().contribute(&f.member(0), &0);
+    f.client().contribute(&f.member(1), &0);
+    f.freeze(&f.member(0), true);
+    f.client().contribute(&f.member(2), &0);
+    assert_eq!(f.client().get_circle().status, Status::PayoutPending);
+    f.expire();
+    assert_eq!(
+        f.client().try_retry_payout(&0),
+        Err(Ok(Error::RoundExpired))
+    );
+    f.client().cancel_expired();
+    assert!(f.client().get_circle().missed.is_empty());
+    assert!(f.client().get_circle().slashed.is_empty());
+    for member in f.members.iter() {
+        assert_eq!(f.client().get_claimable(&member), 60);
+    }
+    f.client().claim(&f.member(2));
+    assert_eq!(f.balance(&f.member(2)), 1_000);
 }
 
 #[test]
@@ -439,7 +465,7 @@ invalid_terms!(
 invalid_terms!(
     rejects_excessive_duration,
     50_i128,
-    86_401_u64,
+    2_678_401_u64,
     10_i128,
     5_i128,
     "Error(Contract, #3)"

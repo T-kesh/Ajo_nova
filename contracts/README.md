@@ -1,4 +1,4 @@
-﻿# AjoNova savings-circle contract
+# AjoNova savings-circle contract
 
 One immutable circle per deployed Soroban contract, using Soroban SDK 28.0.0 and standard token transfers. Deployed and verified on Stellar testnet, with a Varial-connected app using the backend API. See [deployment instructions and funding](DEPLOYMENT.md) and the [public deployment record](deployments/testnet.json).
 
@@ -24,7 +24,7 @@ SDK 28 requires Stellar CLI v25.2.0 or later for Wasm builds. Native tests use C
 
 | Entry point | Behavior |
 | --- | --- |
-| `__constructor(token, members, amount, round_seconds, deposit, penalty)` | Fix token, payout order, round contribution, duration, security deposit, and missed-round penalty. Accept 2-10 distinct members; positive contribution and deposit; penalty greater than zero and no greater than deposit; duration 1-86,400 seconds. Reject arithmetic overflow. |
+| `__constructor(token, members, amount, round_seconds, deposit, penalty)` | Fix token, payout order, round contribution, duration, security deposit, and missed-round penalty. Accept 2-10 distinct members; positive contribution and deposit; penalty greater than zero and no greater than deposit; duration 1-2,678,400 seconds (31 days). Reject arithmetic overflow. |
 | `get_circle()` | Return configuration, joined and paid members, recorded misses, charged penalties, claim balances, current round, deadline, and status. Extend instance TTL. |
 | `join(member)` | Require that member's signature and transfer their security deposit into escrow. The last member joining starts round zero. |
 | `contribute(member, round)` | Require the member's signature and fixed contribution before the deadline. The last contribution pays the scheduled pot and advances the round. Deposits stay in escrow. |
@@ -55,14 +55,14 @@ A small deposit provides limited compensation, not a repayment guarantee. A memb
 
 ## Events and operational boundaries
 
-Typed events: `joined`, `paid`, `payout`, `missed`, `penalty`, `cancel`, and `claimed`. Recorded misses and slashed members remain queryable through `get_circle` after cancellation. There is no administrator withdrawal, editable configuration, or upgrade method.
+Typed events: `joined`, `paid`, `payout`, `deferred`, `missed`, `penalty`, `cancel`, and `claimed`. Recorded misses and slashed members remain queryable through `get_circle` after cancellation. There is no administrator withdrawal, editable configuration, or upgrade method.
 
 - Rounds are zero-based. Each new round starts immediately after payout. Its deadline is that transaction's ledger timestamp plus the duration. Contributions are rejected at the exact deadline; flagging and cancellation are then permitted.
-- Someone must submit the deadline transaction. Contracts do not wake up on a timer. Automatic payout means payout within the final contribution transaction.
+- Someone must submit the deadline transaction. Contracts do not wake up on a timer. The final contribution attempts payout immediately. A blocked recipient leaves all contributions recorded in `PayoutPending`; anyone can call `retry_payout(round)` during a fresh grace period. If it expires, cancellation refunds contributions and deposits without missed-member flags or penalties.
 - Token restrictions, frozen balances, clawbacks, or dishonest token contracts can prevent transfers. Individual claims isolate a frozen recipient, but cannot make that recipient's token transferable. A failed contribution is not recorded as paid, regardless of the external reason for failure.
 - Only ordinary exact-value token transfers are supported, without fees or rebasing. Unexpected tokens sent directly to the contract are not counted toward pots or deposits and currently have no recovery path.
-- Calls extend instance TTL with a threshold of 17,280 ledgers and extension of 120,960 ledgers. Archival/restoration and contract code TTL still require deployment-level maintenance.
-- No circle factory, cross-circle reputation registry, or passkey login is included yet. The frontend wallet connection supports the Varial browser extension. The deployment script prepares a three-wallet testnet circle only.
+- Calls extend instance TTL with a threshold of 604,800 ledgers and extension of 1,209,600 ledgers. `maintain` extends both instance and code TTL. The separate maintenance worker handles daily calls and archival restoration; simulations alone do not persist TTL changes.
+- The app deploys one contract per circle and stores a persistent off-chain circle/event registry. Cross-circle reputation and passkey login are not included. The frontend wallet connection supports the Varial browser extension. The deployment script prepares a three-wallet testnet circle only.
 
 ## Verification
 
