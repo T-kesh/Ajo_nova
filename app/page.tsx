@@ -1,60 +1,425 @@
-﻿'use client';
+'use client';
 
-import { useEffect, useState } from 'react';
-import { ArrowUpRight, ArrowRight, Bell, Check, ChevronDown, ChevronRight, CircleHelp, Globe2, LayoutDashboard, Leaf, Plus, RotateCcw, ShieldCheck, Sparkles, Users, Wallet, X } from 'lucide-react';
+import { useState } from 'react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  ChevronRight,
+  CircleHelp,
+  Clock3,
+  LayoutDashboard,
+  Plus,
+  RotateCcw,
+  ShieldCheck,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react';
 
-type Circle = { name: string; category: string; amount: number; members: string[]; round: number; paid: string[]; completed: boolean };
-const initial: Circle = { name: 'The Lagos Collective', category: 'Friends & family', amount: 50, members: ['You', 'Amara', 'Tunde'], round: 1, paid: ['Amara', 'Tunde'], completed: false };
-const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
+type Member = {
+  name: string;
+  initials: string;
+  status: 'confirmed' | 'pending';
+};
 
-export default function Home() {
-  const [circle, setCircle] = useState<Circle>(initial);
-  const [tab, setTab] = useState('Overview');
-  const [modal, setModal] = useState<'create' | 'wallet' | 'help' | null>(null);
-  const [wallet, setWallet] = useState(false);
-  const [toast, setToast] = useState('');
-  const [events, setEvents] = useState(['Amara contributed $50.00', 'Tunde contributed $50.00']);
-  const [name, setName] = useState('');
-  const [amount, setAmount] = useState('50');
-  const [notice, setNotice] = useState(false);
-  useEffect(() => {
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { setModal(null); setNotice(false); } };
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, []);
-  const notify = (message: string) => { setToast(message); setTimeout(() => setToast(''), 4000); };
-  const contribute = () => {
-    if (!wallet) { setModal('wallet'); return; }
-    if (circle.paid.includes('You') || circle.completed) return;
-    const payout = circle.amount * 3;
-    setEvents(e => [`Round ${circle.round}: ${money(payout)} paid to ${circle.members[circle.round - 1]} Â· simulated`, `You contributed ${money(circle.amount)} Â· simulated`, ...e]);
-    setCircle(c => ({ ...c, paid: [...c.paid, 'You'], completed: c.round === 3 }));
-    notify(`Round ${circle.round} funded. ${money(payout)} demo payout sent to ${circle.members[circle.round - 1]}.`);
-  };
-  const nextRound = () => { setCircle(c => ({ ...c, round: c.round + 1, paid: ['Amara', 'Tunde'] })); notify('Next demo round started. Amara and Tunde have contributed.'); };
-  const paid = circle.paid.includes('You');
-  return <div className="app-shell">
-    <aside className="sidebar">
-      <a className="brand" href="/" aria-label="AjoNova home"><span className="brand-mark"><i/><i/><i/></span>Ajo<span>Nova</span><span className="brand-dot">.</span></a>
-      <div className="workspace"><span className="workspace-icon">A</span><div>Personal workspace<small>Your savings, connected</small></div><ChevronDown size={15}/></div>
-      <div className="nav-label">WORKSPACE</div>
-      <nav>{[{ title: 'Overview', icon: LayoutDashboard }, { title: 'My circles', icon: Users }, { title: 'Activity', icon: RotateCcw }].map(({ title, icon: Icon }) => <button key={title} className={tab === title ? 'nav-item selected' : 'nav-item'} onClick={() => setTab(title)}><Icon size={19}/>{title}{title === 'My circles' && <span className="count">1</span>}</button>)}</nav>
-      <div className="sidebar-bottom"><div className="trust-card"><ShieldCheck size={23}/><h4>Built on trust.<br/>Backed by code.</h4><p>Your circleâ€™s rules live on-chain. Your community stays in control.</p><span>Powered by Stellar <ArrowUpRight size={13}/></span></div><button className="nav-item" onClick={() => setModal('help')}><CircleHelp size={19}/>Help & resources<ArrowUpRight size={15}/></button><div className="profile"><div className="avatar me">YO</div><div>Your workspace<small>Personal account</small></div><span className="online-dot"/></div></div>
-    </aside>
-    <main>
-      <header><div className="breadcrumb">Workspace <ChevronRight size={14}/><strong>{tab}</strong></div><div className="header-actions"><span className="network"><span/>Stellar Testnet</span><button className="notification" aria-label="Notifications" onClick={() => setNotice(!notice)}><Bell size={19}/><i/></button><button className="wallet-button" onClick={() => setModal('wallet')}><Wallet size={16}/>{wallet ? 'Demo wallet' : 'Connect wallet'}</button></div>{notice && <div className="notification-panel"><strong>Youâ€™re all caught up</strong><p>Your next contribution is ready in the demo circle.</p></div>}</header>
-      <div className="content">
-        <div className="page-heading"><div><div className="eyebrow"><span/>A LITTLE TOGETHER. A LOT FURTHER.</div><h1>{tab === 'Overview' ? 'Good things grow in circles.' : tab === 'My circles' ? 'Your people. Your progress.' : 'Every step, in the open.'}</h1><p>{tab === 'Activity' ? 'Follow the contributions and payouts in your savings circle.' : 'Save with your people. Build your future. One round at a time.'}</p></div><button className="primary" onClick={() => setModal('create')}><Plus size={17}/>Create a circle</button></div>
-        {tab === 'Overview' && <><section className="hero"><div className="hero-copy"><span className="pill"><Sparkles size={13}/>COMMUNITY SAVINGS, REIMAGINED</span><h2>An old tradition.<br/>A new kind of <em>trust.</em></h2><p>The Ajo you know, with the peace of mind you deserve.<br className="desktop-break"/> Pool together. Take turns. Move forward.</p><button onClick={() => setModal('help')}>Meet your new savings circle <ArrowUpRight size={17}/></button><div className="hero-foot"><ShieldCheck size={15}/>Transparent by design. Together by nature.</div></div><div className="orbit-art" aria-label="Illustration of a connected savings circle"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orbit orbit-three"/><div className="art-center"><span className="brand-mark"><i/><i/><i/></span><span>better, together</span></div><div className="art-person person-one">AO</div><div className="art-person person-two">TK</div><div className="art-person person-three">YO</div><div className="floating-label label-top"><span className="check-bubble"><Check size={13}/></span>Contribution received<span className="tiny-amount">+50 USDC</span></div><div className="floating-label label-bottom"><span className="leaf-icon"><Leaf size={19}/></span><div>A shared goal.<small>A stronger tomorrow.</small></div></div><span className="art-spark spark-one">âœ³</span><span className="art-spark spark-two">+</span></div></section>
-        <section className="stats"><Stat title="Total contributed" value={money(events.filter(e => e.startsWith('You contributed')).length * circle.amount)} icon={<Wallet size={19}/>} note={paid ? 'Your contributions across all rounds' : 'Your next chapter starts here'} /><Stat title="Active circles" value={circle.completed ? '0' : '01'} icon={<Users size={19}/>} note="Good company. Shared goals."/><Stat title="Total received" value={money(events.some(e => e.includes('paid to You')) ? circle.amount * 3 : 0)} icon={<ArrowUpRight size={20}/>} note="Your round-one demo payout"/><Stat title="Your trust score" value="100" suffix="/ 100" icon={<ShieldCheck size={20}/>} note="A fresh start. Keep it growing." green/></section></>}
-        {tab !== 'Activity' ? <section className="circles-section"><div className="section-heading"><div><h2>Your circles <span>01</span></h2><p>A shared commitment. A step closer to your goals.</p></div><button className="text-button" onClick={() => tab === 'My circles' ? setModal('create') : setTab('My circles')}>{tab === 'My circles' ? 'Create another' : 'View all circles'}<ArrowRight size={16}/></button></div><div className="circle-grid"><article className="circle-card"><div className="circle-card-top"><span className="circle-icon"><Users size={23}/></span><span className="status"><span/>{circle.completed ? 'Completed' : 'Active circle'}</span><button aria-label="Circle information" className="icon-button" onClick={() => setModal('help')}><CircleHelp size={18}/></button></div><h3>{circle.name}</h3><p className="circle-subtitle">{circle.category}<span>â€¢</span>3 members</p><div className="circle-numbers"><div><small>Contribution / round</small><strong>{money(circle.amount)} <span>USDC</span></strong></div><div><small>Total circle pot</small><strong>{money(circle.amount * 3)} <span>USDC</span></strong></div></div><div className="round-label"><span>Round {circle.round} <span className="muted">of 3</span></span><span>{circle.paid.length}/3 contributed</span></div><div className="progress-track"><span style={{ width: `${circle.paid.length / 3 * 100}%` }}/></div><div className="circle-people"><div className="avatar-stack"><span className="avatar me">YO</span><span className="avatar amara">AO</span><span className="avatar tunde">TK</span></div><span>{circle.completed ? 'All rounds complete' : <>Next payout to <strong>{circle.members[circle.round - 1]}</strong></>}</span></div><div className="circle-card-footer"><span><span className="online-dot"/>{paid ? 'Round fully funded' : 'Your contribution is ready'}</span>{paid && !circle.completed ? <button onClick={nextRound}>Next round<ArrowRight size={15}/></button> : <button disabled={circle.completed} onClick={contribute}>{circle.completed ? 'Completed' : 'Contribute'}{!circle.completed && <ArrowUpRight size={16}/>}</button>}</div></article><button className="create-card" onClick={() => setModal('create')}><span className="create-plus"><Plus size={24}/></span><h3>Great things start with your people.</h3><p>Bring your friends, family, or community.<br/>Create a circle and start saving together.</p><span className="create-link">Create a new circle<ArrowRight size={16}/></span><span className="create-decoration">âœ³</span></button></div></section> : <section className="activity-panel"><div className="section-heading"><h2>Circle activity</h2><span className="demo-badge">Simulated transactions</span></div>{events.map((event, i) => <div className="activity-row" key={`${event}-${i}`}><span className="activity-icon"><Check size={18}/></span><div><strong>{event}</strong><p>{circle.name} Â· Local demo</p></div><span className="activity-time">This session</span></div>)}</section>}
-        <div className="bottom-note"><ShieldCheck size={16}/><span>Your money has a plan. Your circle has your back.</span><span className="demo-badge">Interactive demo Â· no real funds</span></div>
-        <footer><span>Â© {new Date().getFullYear()} AjoNova</span><span>Rooted in community. Built on <strong>Stellar</strong> <Globe2 size={13}/></span><button onClick={() => setModal('help')}>How it works<ArrowUpRight size={13}/></button></footer>
-      </div>
-    </main>
-    {toast && <div className="toast" role="status"><Check size={19}/>{toast}</div>}
-    {modal && <div className="modal-backdrop" onClick={() => setModal(null)}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" onClick={e => e.stopPropagation()}><button className="modal-close" aria-label="Close dialog" onClick={() => setModal(null)}><X size={20}/></button>{modal === 'wallet' ? <><span className="modal-symbol"><Wallet size={26}/></span><h2 id="modal-title">Your circle starts here.</h2><p>Try the complete savings journey with a demo wallet. No funds or wallet permissions are needed.</p><div className="info-box"><ShieldCheck size={19}/><span>This prototype simulates contributions and payouts locally. Freighter and a deployed Soroban contract are required for real Stellar testnet transactions.</span></div><button className="primary full" onClick={() => { setWallet(true); setModal(null); notify('Demo wallet connected. Youâ€™re ready to contribute.'); }}>{wallet ? 'Continue with demo wallet' : 'Connect demo wallet'}<ArrowRight size={17}/></button></> : modal === 'create' ? <><span className="modal-symbol"><Users size={26}/></span><h2 id="modal-title">Make room for your goals.</h2><p>Create a three-person demo circle with Amara and Tunde. Starting a new circle replaces the current demo.</p><form onSubmit={e => { e.preventDefault(); setCircle({ ...initial, name: name.trim(), amount: Number(amount), category: 'Community savings' }); setEvents(['Demo circle created']); setTab('My circles'); setModal(null); notify('Your new circle is ready.'); }}><label>Circle name<input required maxLength={45} value={name} onChange={e => setName(e.target.value)} placeholder="e.g. The Weekend Savers" pattern=".*\S.*"/></label><label>Contribution per round (USDC)<input required type="number" min="1" max="10000" step="0.01" value={amount} onChange={e => setAmount(e.target.value)}/></label><div className="form-summary"><span>3 members Â· 3 rounds</span><strong>{money((Number(amount) || 0) * 3)} per pot</strong></div><button className="primary full" type="submit">Create demo circle<ArrowRight size={17}/></button></form></> : <><span className="modal-symbol"><Leaf size={26}/></span><h2 id="modal-title">Small contributions. Shared progress.</h2><p>AjoNova reimagines Ajo / Esusu, the rotating savings tradition built around community.</p><ol className="steps"><li><strong>Gather your people.</strong><span>Agree on a fixed contribution and payout order.</span></li><li><strong>Contribute each round.</strong><span>All three members add the same amount to the pot.</span></li><li><strong>Take turns receiving.</strong><span>The full pot goes to the next member until everyone has received a payout.</span></li></ol><div className="info-box"><ShieldCheck size={19}/><span>This is an interactive local prototype. On-chain custody, deposits, missed-payment penalties and passkeys are planned, and are not implemented here. A contract cannot guarantee future member contributions.</span></div><button className="primary full" onClick={() => setModal(null)}>Letâ€™s grow together<ArrowRight size={17}/></button></>}</section></div>}
-  </div>;
+type SavingsCircleProps = {
+  members: Member[];
+  currentRound: number;
+  currentRecipient: string;
+  collected: number;
+  target: number;
+  compact?: boolean;
+};
+
+const formatMoney = (amount: number) =>
+  amount.toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+
+function Brand({ inverse = false }: { inverse?: boolean }) {
+  return (
+    <a className={`brand ${inverse ? 'brand-inverse' : ''}`} href="#" aria-label="AjoNova home">
+      <span className="brand-symbol" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </span>
+      <span>AjoNova</span>
+    </a>
+  );
 }
 
-function Stat({ title, value, suffix, icon, note, green }: { title: string; value: string; suffix?: string; icon: React.ReactNode; note: string; green?: boolean }) { return <article className="stat"><div className="stat-heading">{title}<span>{icon}</span></div><div className={green ? 'stat-value green' : 'stat-value'}>{value}<span>{suffix}</span></div><p>{green && <span className="online-dot"/>}{note}</p></article>; }
+function SavingsCircle({
+  members,
+  currentRound,
+  currentRecipient,
+  collected,
+  target,
+  compact = false,
+}: SavingsCircleProps) {
+  const radius = 112;
+  const progress = Math.min(100, (collected / target) * 100);
+
+  return (
+    <div className={`savings-circle ${compact ? 'compact' : ''}`}>
+      <svg viewBox="0 0 280 280" role="img" aria-label={`Savings circle, round ${currentRound}, ${formatMoney(collected)} collected of ${formatMoney(target)} target`}>
+        <circle cx="140" cy="140" r={radius} fill="none" stroke="#292929" strokeWidth="2" />
+        <circle
+          cx="140"
+          cy="140"
+          r={radius}
+          fill="none"
+          stroke="#FFD000"
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray={`${progress * 7.035} 703.5`}
+          transform="rotate(-90 140 140)"
+        />
+        {members.map((member, index) => {
+          const angle = (-90 + (360 / members.length) * index) * (Math.PI / 180);
+          const x = 140 + Math.cos(angle) * radius;
+          const y = 140 + Math.sin(angle) * radius;
+          const active = member.name === currentRecipient;
+          return (
+            <g key={member.name} className={active ? 'recipient-node' : ''}>
+              <circle cx={x} cy={y} r="28" fill={active ? '#FFD000' : '#1B1B1B'} stroke={member.status === 'confirmed' ? '#22C55E' : '#292929'} strokeWidth="3" />
+              <text x={x} y={y + 5} textAnchor="middle" fill={active ? '#080808' : '#FFFFFF'} fontSize="12" fontWeight="700">
+                {member.initials}
+              </text>
+            </g>
+          );
+        })}
+        <circle cx="140" cy="140" r="67" fill="#141414" stroke="#292929" />
+        <text x="140" y="128" textAnchor="middle" fill="#A1A1AA" fontSize="10" letterSpacing="1.2">
+          ROUND POT
+        </text>
+        <text x="140" y="153" textAnchor="middle" fill="#FFFFFF" fontSize="24" fontWeight="700">
+          {formatMoney(collected)}
+        </text>
+        <text x="140" y="174" textAnchor="middle" fill="#A1A1AA" fontSize="10">
+          of {formatMoney(target)}
+        </text>
+      </svg>
+      <ul className="circle-accessible-list" aria-label="Member contribution status">
+        {members.map((member) => (
+          <li key={member.name}>
+            <span>{member.name}</span>
+            <span className={member.status === 'confirmed' ? 'confirmed' : 'pending'}>
+              {member.status === 'confirmed' ? <Check size={13} /> : <Clock3 size={13} />}
+              {member.status === 'confirmed' ? 'Confirmed' : 'Pending'}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export default function Home() {
+  const [screen, setScreen] = useState<'landing' | 'app'>('landing');
+  const [round, setRound] = useState(1);
+  const [modal, setModal] = useState<'wallet' | 'create' | null>(null);
+  const [walletConnected, setWalletConnected] = useState(false);
+  const [toast, setToast] = useState('');
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const demoMembers: Member[] = [
+    { name: 'Ada', initials: 'AD', status: round === 1 ? 'confirmed' : round > 1 ? 'confirmed' : 'pending' },
+    { name: 'Tunde', initials: 'TU', status: round >= 1 ? 'confirmed' : 'pending' },
+    { name: 'Chioma', initials: 'CH', status: round === 3 ? 'confirmed' : 'pending' },
+  ];
+  const recipient = ['Ada', 'Tunde', 'Chioma'][round - 1];
+  const collected = round === 1 ? 100 : round === 2 ? 150 : 50;
+
+  const notify = (message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast(''), 3500);
+  };
+
+  if (screen === 'app') {
+    return <AppShell
+      walletConnected={walletConnected}
+      onWallet={() => setModal('wallet')}
+      onCreate={() => setModal('create')}
+      onHome={() => setScreen('landing')}
+      onNotify={notify}
+    >
+      {toast && <div className="toast" role="status"><Check size={18} />{toast}</div>}
+      {modal && <Modal kind={modal} walletConnected={walletConnected} onClose={() => setModal(null)} onConnect={() => { setWalletConnected(true); setModal(null); notify('Demo wallet connected'); }} />}
+    </AppShell>;
+  }
+
+  const faqs = [
+    ['How does a payout work?', 'Each round, members contribute a fixed amount. When a round is complete, the circle’s contract rules determine the recipient and payout. The schedule is agreed before the circle starts.'],
+    ['What happens if a member misses a round?', 'The consequences depend on the circle rules and any security deposit supported by the deployed contract. AjoNova does not assume that deposits or penalties are enforced unless the contract implements them.'],
+    ['Is this live on Stellar?', 'The public demo is simulated and never submits transactions. Live contribution and payout support requires a deployed, reviewed Soroban contract and wallet integration.'],
+  ];
+
+  return (
+    <div className="landing">
+      <header className="landing-nav">
+        <Brand />
+        <nav aria-label="Main navigation">
+          <a href="#how">How it works</a>
+          <a href="#features">Features</a>
+          <a href="#security">Security</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+        <div className="nav-actions">
+          <span className="testnet"><span />Stellar Testnet</span>
+          <button className="button-gold" onClick={() => setScreen('app')}>Launch app <ArrowUpRight size={16} /></button>
+        </div>
+      </header>
+
+      <main>
+        <section className="landing-hero">
+          <div className="hero-copy">
+            <p className="eyebrow-dark"><span />ROTATING SAVINGS, REBUILT ON STELLAR</p>
+            <h1>Save together.<br /><span>Grow together.</span></h1>
+            <p className="hero-lead">AjoNova brings the traditional Ajo/Esusu savings circle on-chain. Contribute, take turns and receive your payout through transparent smart contract rules.</p>
+            <div className="hero-actions">
+              <button className="button-gold" onClick={() => setScreen('app')}>Start a circle <ArrowRight size={18} /></button>
+              <a className="button-text" href="#how">See how it works <ArrowRight size={16} /></a>
+            </div>
+          </div>
+
+          <div className="demo-panel">
+            <div className="demo-heading">
+              <div>
+                <span>SIMULATED CIRCLE</span>
+                <strong>Weekend Savers</strong>
+              </div>
+              <span className="demo-status">No real funds</span>
+            </div>
+            <SavingsCircle
+              members={demoMembers}
+              currentRound={round}
+              currentRecipient={recipient}
+              collected={collected}
+              target={150}
+              compact
+            />
+            <div className="demo-summary">
+              <div><span>Current recipient</span><strong>{recipient}</strong></div>
+              <div><span>Round</span><strong>{round} / 3</strong></div>
+              <div><span>Contribution</span><strong>50 USDC</strong></div>
+            </div>
+            <div className="round-switcher" aria-label="Select demo round">
+              {[1, 2, 3].map((item) => (
+                <button key={item} className={round === item ? 'active' : ''} onClick={() => setRound(item)} aria-pressed={round === item}>
+                  Round {item}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="benefits" id="features" aria-label="Key benefits">
+          {[
+            [ShieldCheck, 'Smart contract custody', 'Funds follow visible, on-chain rules rather than one person holding the pot.'],
+            [Check, 'Transparent contributions', 'Every member can see confirmed contributions and the actual collected amount.'],
+            [RotateCcw, 'Rule-based payouts', 'Payout order and settlement remain predictable and tied to contract state.'],
+          ].map(([Icon, title, copy]) => {
+            const BenefitIcon = Icon as typeof ShieldCheck;
+            return (
+              <article key={title as string}>
+                <BenefitIcon size={22} />
+                <h2>{title as string}</h2>
+                <p>{copy as string}</p>
+              </article>
+            );
+          })}
+        </section>
+
+        <section className="how-section" id="how">
+          <div className="section-heading-dark">
+            <p>THE PROCESS</p>
+            <h2>Simple by design.<br />Clear at every round.</h2>
+          </div>
+          <div className="steps-grid">
+            {[
+              ['01', 'Agree on the circle', 'Set the member count, contribution, frequency and payout order.'],
+              ['02', 'Members contribute', 'Confirmed contributions are recorded against each round.'],
+              ['03', 'The recipient receives', 'The completed pot is available to the designated recipient under the contract rules.'],
+            ].map(([number, title, copy]) => (
+              <article key={number}><span>{number}</span><h3>{title}</h3><p>{copy}</p></article>
+            ))}
+          </div>
+        </section>
+
+        <section className="security-section" id="security">
+          <div className="security-mark"><ShieldCheck size={30} /></div>
+          <div>
+            <p className="eyebrow-dark"><span />SECURITY MODEL</p>
+            <h2>Community trust,<br />made verifiable.</h2>
+          </div>
+          <div className="security-copy">
+            <p>Smart contracts define custody and payout rules, but they cannot force future contributions or remove real-world member risks.</p>
+            <a href="#faq">Read the risk notes <ArrowRight size={15} /></a>
+          </div>
+        </section>
+
+        <section className="faq-section" id="faq">
+          <div className="section-heading-dark"><p>QUESTIONS</p><h2>Good to know.</h2></div>
+          <div className="faq-list">
+            {faqs.map(([question, answer], index) => (
+              <div className="faq-item" key={question}>
+                <button aria-expanded={openFaq === index} onClick={() => setOpenFaq(openFaq === index ? null : index)}>
+                  {question}<ChevronRight size={18} />
+                </button>
+                {openFaq === index && <p>{answer}</p>}
+              </div>
+            ))}
+          </div>
+        </section>
+      </main>
+
+      <footer className="landing-footer">
+        <Brand />
+        <p>Community savings, powered by Stellar.</p>
+        <span>Interactive demo · No real funds</span>
+      </footer>
+    </div>
+  );
+}
+
+function AppShell({ walletConnected, onWallet, onCreate, onHome, onNotify, children }: {
+  walletConnected: boolean;
+  onWallet: () => void;
+  onCreate: () => void;
+  onHome: () => void;
+  onNotify: (message: string) => void;
+  children: React.ReactNode;
+}) {
+  const [tab, setTab] = useState('Overview');
+  const [contributed, setContributed] = useState(false);
+  const members: Member[] = [
+    { name: 'You', initials: 'YO', status: contributed ? 'confirmed' : 'pending' },
+    { name: 'Amara', initials: 'AM', status: 'confirmed' },
+    { name: 'Tunde', initials: 'TU', status: 'confirmed' },
+  ];
+
+  return (
+    <div className="app-shell">
+      <aside className="app-sidebar">
+        <Brand />
+        <nav aria-label="Application navigation">
+          {[
+            [LayoutDashboard, 'Overview'],
+            [Users, 'My circles'],
+            [RotateCcw, 'Activity'],
+          ].map(([Icon, title]) => {
+            const NavIcon = Icon as typeof LayoutDashboard;
+            return (
+              <button key={title as string} className={tab === title ? 'active' : ''} onClick={() => setTab(title as string)}>
+                <NavIcon size={18} />{title as string}
+              </button>
+            );
+          })}
+        </nav>
+        <button className="sidebar-help" onClick={onHome}><CircleHelp size={18} />Back to website</button>
+        <div className="app-profile"><span>YO</span><div><strong>Your workspace</strong><small>{walletConnected ? 'Demo wallet connected' : 'Wallet not connected'}</small></div></div>
+      </aside>
+      <main className="app-main">
+        <header className="app-header">
+          <div><span>Workspace</span><ChevronRight size={14} /><strong>{tab}</strong></div>
+          <div>
+            <span className="app-network"><span />Stellar Testnet</span>
+            <button className="app-wallet" onClick={onWallet}><Wallet size={16} />{walletConnected ? 'Demo wallet' : 'Connect wallet'}</button>
+          </div>
+        </header>
+        <div className="app-content">
+          <div className="app-page-heading">
+            <div><p>AJO NOVA / {tab.toUpperCase()}</p><h1>{tab === 'Overview' ? 'Good evening.' : tab === 'My circles' ? 'Your circles.' : 'Circle activity.'}</h1></div>
+            <button className="button-gold" onClick={onCreate}><Plus size={17} />Create circle</button>
+          </div>
+
+          {tab === 'Overview' && (
+            <>
+              <section className="app-stat-grid">
+                <article><span>Confirmed contributions</span><strong>{contributed ? '$200.00' : '$150.00'}</strong><small>Across active circles</small></article>
+                <article><span>Active circles</span><strong>01</strong><small>1 in progress</small></article>
+                <article><span>Next payout</span><strong>$150.00</strong><small>Round 1 · Ada</small></article>
+              </section>
+              <section className="app-circle-section">
+                <div className="app-section-title"><div><h2>The Lagos Collective</h2><p>Friends & family · 3 members</p></div><span className="active-label">Active</span></div>
+                <div className="app-circle-layout">
+                  <SavingsCircle members={members} currentRound={1} currentRecipient="Ada" collected={contributed ? 150 : 100} target={150} />
+                  <div className="app-circle-details">
+                    <p>ROUND 1</p>
+                    <h3>{contributed ? 'You are confirmed' : 'Contribution ready'}</h3>
+                    <dl>
+                      <div><dt>Target pot</dt><dd>150 USDC</dd></div>
+                      <div><dt>Current recipient</dt><dd>Ada</dd></div>
+                      <div><dt>Deadline</dt><dd>18 Dec 2026</dd></div>
+                    </dl>
+                    <button
+                      className="button-gold full-width"
+                      disabled={contributed}
+                      onClick={() => {
+                        if (!walletConnected) onWallet();
+                        else { setContributed(true); onNotify('Contribution confirmed in the demo'); }
+                      }}
+                    >
+                      {contributed ? <><Check size={17} />Confirmed</> : <>Contribute 50 USDC<ArrowUpRight size={17} /></>}
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </>
+          )}
+
+          {tab === 'My circles' && (
+            <section className="app-circle-section">
+              <div className="app-section-title"><div><h2>Active circle</h2><p>One circle in your workspace</p></div></div>
+              <div className="circle-list-card"><span className="circle-list-icon"><Users size={22} /></span><div><h3>The Lagos Collective</h3><p>50 USDC per round · 3 members</p></div><strong>Round 1 / 3</strong><button onClick={() => setTab('Overview')}>View <ChevronRight size={15} /></button></div>
+            </section>
+          )}
+
+          {tab === 'Activity' && (
+            <section className="activity-table">
+              <div className="activity-row"><span className="activity-kind"><Check size={16} /></span><div><strong>Amara contributed 50 USDC</strong><small>Round 1 · Demo transaction</small></div><time>Today</time></div>
+              <div className="activity-row"><span className="activity-kind"><Check size={16} /></span><div><strong>Tunde contributed 50 USDC</strong><small>Round 1 · Demo transaction</small></div><time>Today</time></div>
+            </section>
+          )}
+        </div>
+      </main>
+      {children}
+    </div>
+  );
+}
+
+function Modal({ kind, walletConnected, onClose, onConnect }: { kind: 'wallet' | 'create'; walletConnected: boolean; onClose: () => void; onConnect: () => void }) {
+  if (kind === 'wallet') {
+    return (
+      <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
+        <section className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" onMouseDown={(event) => event.stopPropagation()}>
+          <button className="modal-close" aria-label="Close dialog" onClick={onClose}><X size={20} /></button>
+          <span className="modal-icon"><Wallet size={24} /></span>
+          <h2 id="modal-title">{walletConnected ? 'Demo wallet connected' : 'Connect your wallet'}</h2>
+          <p>{walletConnected ? 'The local demo is ready. It does not hold or move real funds.' : 'This prototype uses a demo wallet only. Freighter and a deployed Soroban contract are required for real testnet transactions.'}</p>
+          <button className="button-gold full-width" onClick={onConnect}>{walletConnected ? 'Continue' : 'Connect demo wallet'}<ArrowRight size={17} /></button>
+        </section>
+      </div>
+    );
+  }
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
+      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" onMouseDown={(event) => event.stopPropagation()}>
+        <button className="modal-close" aria-label="Close dialog" onClick={onClose}><X size={20} /></button>
+        <span className="modal-icon"><Users size={24} /></span>
+        <h2 id="modal-title">Create a savings circle</h2>
+        <form onSubmit={(event) => { event.preventDefault(); onClose(); }}>
+          <label>Circle name<input required placeholder="e.g. Weekend Savers" /></label>
+          <div className="form-grid"><label>Members<input required type="number" min="2" max="12" defaultValue="3" /></label><label>Contribution (USDC)<input required type="number" min="1" step="0.01" defaultValue="50" /></label></div>
+          <label>Frequency<select defaultValue="Monthly"><option>Weekly</option><option>Monthly</option></select></label>
+          <div className="review-box"><span>Estimated round pot</span><strong>150 USDC</strong></div>
+          <button className="button-gold full-width" type="submit">Review circle <ArrowRight size={17} /></button>
+        </form>
+      </section>
+    </div>
+  );
+}
