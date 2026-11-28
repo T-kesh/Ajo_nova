@@ -223,3 +223,12 @@ for (const width of [390, 1440]) test(`refined workspace fits a ${width}px viewp
     await page.screenshot({ path: `test-results/ui-${width}-${tab.replace(' ', '-').toLowerCase()}.png`, fullPage: true });
   }
 });
+
+for (const preference of ['reduce', 'no-preference'] as const) test(`motion preference ${preference} is respected by views and dialogs`, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: preference }); await setup(page); await launch(page);
+  await expect(page.locator('.workspace-view')).toHaveCSS('animation-name', preference === 'reduce' ? 'none' : 'view-enter');
+  await page.getByRole('button', { name: 'Create circle', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCSS('animation-name', preference === 'reduce' ? 'none' : 'dialog-enter');
+  await page.getByLabel('Circle name').fill('Motion review');
+  await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toHaveCount(0);
+});

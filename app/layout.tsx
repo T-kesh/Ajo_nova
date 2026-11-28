@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import './motion.css';
 
 const title = 'AjoNova · Save together. Grow together.';
 const description = 'A new chapter for community savings. Explore on-chain savings circles on Stellar.';

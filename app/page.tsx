@@ -496,7 +496,7 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
           </div>
 
           {tab === 'Overview' && (
-            <>
+            <div className="workspace-view overview-view">
               <section className="app-stat-grid">
                 <article><span><Check size={15} />Confirmed contributions</span><strong>{money(collected)}</strong><small>{circle ? `${circle.paid.length} of ${circle.members.length} members paid this round` : 'Loading on-chain state'}</small></article>
                 <article><span><Users size={15} />Circle status</span><strong className="stat-status" data-status={circle?.status}>{status}</strong><small>Selected circle · on-chain</small></article>
@@ -540,11 +540,11 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
                   </div>
                 </div>
               </section>
-            </>
+            </div>
           )}
 
           {tab === 'My circles' && (
-            <section className="app-circle-section">
+            <section className="app-circle-section workspace-view circles-view">
               <div className="app-section-title"><div><h2>Registered circles</h2><p>Invitations use the wallet addresses agreed at creation.</p></div></div>
               {invitationLink && <label className="invitation-share">Copy this invitation link<input readOnly value={invitationLink} onFocus={event => event.currentTarget.select()} /><button onClick={() => setInvitationLink('')}>Done</button></label>}
               {wallet.listError && <p role="alert">{wallet.listError} <button onClick={() => void wallet.refresh()}>Retry circle list</button></p>}
@@ -554,7 +554,7 @@ function AppShell({ wallet, onWallet, onCreate, onHome, onNotify, children }: {
           )}
 
           {tab === 'Activity' && (
-            <section className="activity-table">
+            <section className="activity-table workspace-view activity-view">
               <div className="app-section-title"><div><h2>Payment history</h2><p>Wallet requests and confirmed circle events</p></div><span className="activity-count">{wallet.activity.length + visibleTransactions.length} records</span></div>
               {wallet.activity.map(event => <div className="activity-row" key={event.id}><span className="activity-kind"><Check size={16} /></span><div><strong>{eventLabels[event.kind] || event.kind}</strong><small><a href={`https://stellar.expert/explorer/testnet/tx/${event.transactionHash}`} target="_blank" rel="noreferrer">View transaction <ArrowUpRight size={11} /></a><span>Ledger {event.ledger}</span></small></div></div>)}
               {visibleTransactions.length === 0 && wallet.activity.length === 0 && <div className="app-empty"><span className="empty-icon"><Clock3 size={25} /></span><h3>A fresh start</h3><p>No recorded activity yet. Confirmed events appear after the indexer runs.</p></div>}

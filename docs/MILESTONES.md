@@ -83,3 +83,9 @@ Added desktop/mobile checks across Overview, My circles and Activity, including 
 
 Verification: production build and all 21 browser scenarios passed. Reviewed 390px mobile and 1440px desktop screenshots; tightened the savings diagram's SVG styles so member-status icons retain their intended size.
 
+## Local motion design foundation — 28 November 2026
+
+Published the verified UI refinement as `64e9ce4` before starting this separate local iteration. Added shared motion timing/easing in `app/motion.css`, restrained tab/card entrances, dialog/backdrop/toast entrances and contribution-ring interpolation. Added an explicit reduced-motion mode without animations or hover movement. `MOTION.md` documents the design rules and first-iteration scope. Motion changes are intentionally uncommitted and unpushed.
+
+Validation: production build, typecheck and six targeted browser scenarios passed, covering creation interactions, desktop/mobile layouts and both reduced-motion preferences.
+
