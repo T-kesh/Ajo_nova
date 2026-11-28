@@ -62,3 +62,8 @@ Validation: 39 TypeScript tests and the production Next.js build passed. A live 
 ## Shared branch integration â€” 28 November 2026
 
 Merged the published logo update from `origin/main`, retaining its public asset and favicon alongside the new accessible brand navigation and application metadata. Resolved the overlapping page, layout and stylesheet changes and verified the merged production build.
+
+## Create-circle dialog polish — 28 November 2026
+
+Widened the dialog, aligned all form controls, styled wallet-address entry, grouped the three amounts, and added responsive spacing, a clear pot preview, collapsible fee details and consistent Cancel/Create actions. Deployment validation and signing are preserved. TypeScript validation passed.
+

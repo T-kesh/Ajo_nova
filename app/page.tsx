@@ -601,11 +601,10 @@ function Modal({ kind, wallet, onClose, onConnect }: { kind: 'wallet' | 'create'
   }
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <section ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-description" tabIndex={-1} onMouseDown={(event) => event.stopPropagation()}>
+      <section ref={dialogRef} className="modal create-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-description" tabIndex={-1} onMouseDown={(event) => event.stopPropagation()}>
         <button className="modal-close" aria-label="Close dialog" onClick={onClose}><X size={20} /></button>
-        <span className="modal-icon"><Users size={24} /></span>
-        <h2 id="modal-title">Create a savings circle</h2>
-        <p id="modal-description">Deploy immutable terms on Stellar Testnet. Each invited member must sign to join and pay their deposit.</p>
+        <div className="create-heading"><span className="modal-icon"><Users size={22} /></span><div><span className="create-eyebrow">STELLAR TESTNET</span><h2 id="modal-title">Create your circle</h2></div></div>
+        <p id="modal-description">Bring your people together. Set the terms, then invite everyone to join.</p>
         <form onSubmit={async event => {
           event.preventDefault(); setFormError('');
           try {
@@ -616,17 +615,19 @@ function Modal({ kind, wallet, onClose, onConnect }: { kind: 'wallet' | 'create'
           } catch (error) { setFormError(error instanceof Error ? error.message : 'Check the circle details.'); }
         }}>
           <label>Circle name<input required maxLength={64} value={name} onChange={event => setName(event.target.value)} placeholder="e.g. Weekend Savers" /></label>
-          <label>Invited public G-addresses, in payout order (2–10, including yours)<textarea required rows={4} value={memberAddresses} onChange={event => setMemberAddresses(event.target.value)} /></label>
-          <div className="form-grid">
+          <label>Members <span className="field-optional">{members.length} / 10</span><textarea required rows={3} spellCheck={false} autoCapitalize="off" autoCorrect="off" aria-describedby="members-help" placeholder="G… wallet address, one per line" value={memberAddresses} onChange={event => setMemberAddresses(event.target.value)} /></label>
+          <small id="members-help" className="field-help">Add 2–10 wallet addresses, including yours. Their order sets the payout order.</small>
+          <div className="form-grid create-amounts">
             <label>Contribution ({wallet.token.code})<input required inputMode="decimal" value={contribution} onChange={(event) => setContribution(event.target.value)} /></label>
-            <label>Security deposit<input required inputMode="decimal" value={deposit} onChange={event => setDeposit(event.target.value)} /></label>
-            <label>Fixed missed-round penalty<input required inputMode="decimal" value={penalty} onChange={event => setPenalty(event.target.value)} /></label>
+            <label>Deposit ({wallet.token.code})<input required inputMode="decimal" value={deposit} onChange={event => setDeposit(event.target.value)} /></label>
+            <label>Missed-round penalty ({wallet.token.code})<input required inputMode="decimal" value={penalty} onChange={event => setPenalty(event.target.value)} /></label>
           </div>
-          <label>Round / enrollment period<select value={roundSeconds} onChange={event => setRoundSeconds(Number(event.target.value))}><option value={300}>5 minutes (demo)</option><option value={86400}>Daily</option><option value={604800}>Weekly</option><option value={2592000}>Monthly (30 days)</option></select></label>
+          <label>Contribution frequency<select value={roundSeconds} onChange={event => setRoundSeconds(Number(event.target.value))}><option value={300}>Every 5 minutes · demo</option><option value={86400}>Daily</option><option value={604800}>Weekly</option><option value={2592000}>Every 30 days</option></select></label>
+          <small className="field-help">The same period applies to enrollment. Terms are fixed once created.</small>
           <div className="review-box"><span>Round pot · {members.length} members</span><strong>{formatToken(estimate, wallet.token.decimals, wallet.token.code)}</strong></div>
-          <p className="modal-note">Deployment includes storage rent, capped at 50 test XLM; review the actual fee in your wallet. Members agree to the displayed order and terms by joining. Deposits reduce losses; they do not guarantee future contributions after an early payout.</p>
-          {(formError || wallet.error) && <p role="alert">{formError || wallet.error}</p>}
-          <button className="button-gold full-width" type="submit" disabled={!walletConnected || wallet.busy}>{!walletConnected ? 'Connect your wallet first' : wallet.busy ? 'Confirm deployment in Varial…' : 'Create circle on testnet'}</button>
+          <details className="create-disclosure"><summary>Fees &amp; member agreement</summary><p>Creation includes storage rent, capped at 50 test XLM. Review the actual fee in your wallet. Each member signs to join and pays their deposit. Deposits offer limited compensation and do not guarantee future contributions.</p></details>
+          {(formError || wallet.error) && <p className="create-error" role="alert">{formError || wallet.error}</p>}
+          <div className="create-footer"><button type="button" className="create-cancel" disabled={wallet.busy} onClick={onClose}>Cancel</button><button className="button-gold" type="submit" disabled={!walletConnected || wallet.busy}>{!walletConnected ? 'Connect wallet first' : wallet.busy ? 'Confirm in Varial…' : 'Create circle'}<ArrowRight size={16} /></button></div>
         </form>
       </section>
     </div>

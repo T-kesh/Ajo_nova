@@ -243,6 +243,35 @@ button.brand { border: 0; background: transparent; padding: 0; }
 .review-box span { color: var(--secondary); }
 .review-box strong { font-variant-numeric: tabular-nums; }
 .modal-note { color: var(--secondary); line-height: 1.6; font-size: 10px; margin: 0 0 14px; }
+.create-modal { width: 620px; padding: 28px 32px; border-radius: 16px; max-height: calc(100dvh - 40px); box-shadow: 0 24px 100px #0009; }
+.create-heading { display: flex; align-items: center; gap: 14px; padding-right: 28px; }
+.create-heading .modal-icon { margin: 0; flex-shrink: 0; border-radius: 12px; background: #ffd6000a; }
+.create-eyebrow { color: var(--gold); font-size: 9px; font-weight: 700; letter-spacing: 1.8px; }
+.create-heading h2 { margin: 5px 0 0; font-size: 25px; letter-spacing: -.8px; }
+.create-modal #modal-description { margin: 16px 0 22px; font-size: 13px; line-height: 1.6; }
+.create-modal label { margin-top: 18px; font-size: 12px; font-weight: 500; color: var(--text); }
+.create-modal input, .create-modal select, .create-modal textarea { width: 100%; min-width: 0; border: 1px solid #333; border-radius: 8px; background: var(--elevated); color: var(--text); padding: 12px; margin-top: 8px; font: inherit; font-size: 13px; transition: border-color .15s; }
+.create-modal textarea { display: block; resize: vertical; min-height: 92px; max-height: 180px; font-family: monospace; font-size: 11px; line-height: 1.7; }
+.create-modal input:focus-visible, .create-modal select:focus-visible, .create-modal textarea:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-color: var(--gold); }
+.create-modal input::placeholder, .create-modal textarea::placeholder { color: #777; }
+.field-optional { float: right; color: var(--secondary); font-size: 11px; font-weight: 400; }
+.field-help { display: block; color: var(--secondary); font-size: 11px; line-height: 1.6; margin-top: 7px; }
+.create-amounts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.create-modal .review-box { background: #ffd60008; border: 1px solid #ffd60026; border-radius: 9px; padding: 16px; margin: 22px 0 12px; gap: 16px; }
+.create-modal .review-box strong { color: var(--gold); font-size: 20px; overflow-wrap: anywhere; text-align: right; }
+.create-disclosure { color: var(--secondary); font-size: 11px; line-height: 1.6; }
+.create-disclosure summary { cursor: pointer; padding: 6px 0; }
+.create-disclosure p { margin: 6px 0 0; font-size: 11px; }
+.create-modal .create-error { color: #ffb4a9; border: 1px solid #ffb4a933; background: #ffb4a908; border-radius: 8px; padding: 12px; margin: 14px 0 0; overflow-wrap: anywhere; }
+.create-footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
+.create-cancel { border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--secondary); min-height: 44px; padding: 0 18px; }
+@media (max-width: 560px) {
+  .create-modal { padding: 24px 20px; border-radius: 12px; }
+  .create-heading h2 { font-size: 22px; }
+  .create-modal .create-amounts { grid-template-columns: 1fr; gap: 0; }
+  .create-footer .button-gold { flex: 1; }
+  .create-modal .review-box strong { font-size: 17px; }
+}
 .app-fallback { min-height: 100vh; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 48px 20px; text-align: center; }
 .app-fallback h1 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 32px; letter-spacing: -1.5px; }
 .app-fallback p { margin: 0; max-width: 420px; color: var(--secondary); line-height: 1.7; font-size: 13px; }
