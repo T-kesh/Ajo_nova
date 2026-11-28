@@ -1,0 +1,67 @@
+{
+  "network": "testnet",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "network_passphrase": "Test SDF Network ; September 2015",
+  "protocol_version": 30,
+  "prepared_at": "2026-11-28T13:19:22.761346+00:00",
+  "token": {
+    "code": "USDC",
+    "issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+    "contract_id": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "decimals": 7
+  },
+  "members": [
+    {
+      "alias": "ajonova-demo-alice",
+      "address": "GBGR5Y6G6QZGSY7ZUQOZAFDTTLC6MPLK764RDREIU2LKLH5RVZ2HLNDV",
+      "usdc_balance": "0.0000000"
+    },
+    {
+      "alias": "ajonova-demo-bob",
+      "address": "GAUZFARDWGTCSI57RO4N6IB4DFSO4X2JXOA5O7NJG6GYBMG2WA5CJGWA",
+      "usdc_balance": "0.0000000"
+    },
+    {
+      "alias": "ajonova-demo-carol",
+      "address": "GDUIQOKTADYAELHBTMX2DYTFTZ6EAD5BXFWER6YFGP7IYKUCJUCENSB3",
+      "usdc_balance": "0.0000000"
+    }
+  ],
+  "terms": {
+    "amount": "10000000",
+    "deposit": "5000000",
+    "penalty": "2500000",
+    "round_seconds": 86400
+  },
+  "status": "deployed_verified",
+  "contract_id": "CD4FVN2SGK2ZPZMJPW2H47HYOB34APHRTFT7MPCEBFU5MYIIH5UPM42C",
+  "wasm_sha256": "d6dc845c1fee69e833515130252bf7d3e69def235dbe65dfe906892b159f9ed6",
+  "deployed_at": "2026-11-28T13:19:29.509263+00:00",
+  "initial_state": {
+    "amount": "10000000",
+    "claims": {},
+    "deadline": 1795958369,
+    "deposit": "5000000",
+    "joined": [],
+    "members": [
+      "GBGR5Y6G6QZGSY7ZUQOZAFDTTLC6MPLK764RDREIU2LKLH5RVZ2HLNDV",
+      "GAUZFARDWGTCSI57RO4N6IB4DFSO4X2JXOA5O7NJG6GYBMG2WA5CJGWA",
+      "GDUIQOKTADYAELHBTMX2DYTFTZ6EAD5BXFWER6YFGP7IYKUCJUCENSB3"
+    ],
+    "missed": [],
+    "paid": [],
+    "penalty": "2500000",
+    "round": 0,
+    "round_seconds": 86400,
+    "slashed": [],
+    "status": "Forming",
+    "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+  },
+  "deployment_transaction": {
+    "hash": "927adf8b5f350f40f1c065f4abece81c973bab5e815fc2d26d9f1d0ca2ced83a",
+    "status": "SUCCESS",
+    "ledger": 5969665,
+    "explorer": "https://stellar.expert/explorer/testnet/tx/927adf8b5f350f40f1c065f4abece81c973bab5e815fc2d26d9f1d0ca2ced83a"
+  },
+  "enrollment_deadline_lagos": "2026-11-29T14:19:29+01:00"
+}
