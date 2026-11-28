@@ -16,11 +16,16 @@ function checkError(result: WalletError) {
 }
 
 export async function readVarial(provider: VarialProvider, prompt: boolean): Promise<string | null> {
-  const installed = await provider.isConnected();
-  checkError(installed);
-  if (!installed.isConnected) {
+  let detected = false;
+  for (let attempt = 0; attempt < (prompt ? 3 : 1); attempt++) {
+    const installed = await provider.isConnected();
+    checkError(installed);
+    if (installed.isConnected) { detected = true; break; }
+    if (prompt && attempt < 2) await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  if (!detected) {
     if (!prompt) return null;
-    throw new Error('Install or unlock the Varial browser extension, then connect again.');
+    throw new Error('Varial did not respond on this page. Reload this browser tab after installation, unlock Varial, and check its site-access permission for this address.');
   }
   if (!prompt) {
     const allowed = await provider.isAllowed();

@@ -6,7 +6,7 @@ The API runs independently of the dashboard. It currently serves the single depl
 
 Use `@stellar/stellar-sdk` for Stellar transaction construction, RPC submission, and status. For the first browser wallet connection, use Varial (formerly Freighter). If multi-wallet support is needed, evaluate [Stellar Wallets Kit](https://github.com/stellar/ecosystem-resources/blob/main/wallet-integration/stellar-wallets-kit.md); WalletConnect can be added for compatible mobile wallets. [Viem](https://viem.sh/) targets Ethereum/EVM and is not the Stellar SDK.
 
-The frontend now includes a Varial extension adapter via `@stellar/freighter-api` (the extension API package retains the former wallet name). `lib/wallet/varial.ts` validates permission, account and testnet selection. `lib/wallet/use-wallet.ts` manages connection state and the app's existing controls. Wallet connection alone is not an authenticated application session; profiles and invitations will need signed login challenges when those features are introduced.
+The frontend now uses the current `@stellar/varial-sdk` extension API. `lib/wallet/provider.ts` loads its default export explicitly to handle the published UMD/CJS package correctly. `lib/wallet/varial.ts` validates permission, account and testnet selection, with a bounded detection retry on explicit connection. `lib/wallet/use-wallet.ts` manages connection state and the app's existing controls. Wallet connection alone is not an authenticated application session; profiles and invitations will need signed login challenges when those features are introduced.
 
 ## Browser integration
 

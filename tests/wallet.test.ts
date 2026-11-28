@@ -4,9 +4,15 @@ import { Account, Contract, Keypair, Networks, rpc, TransactionBuilder } from '@
 import { stellarConfig } from '../lib/stellar/config';
 import { buildInvocation } from '../lib/stellar/transaction';
 import { readVarial, signWithVarial, type VarialProvider } from '../lib/wallet/varial';
+import { loadVarialProvider } from '../lib/wallet/provider';
 import { submitAction, validatePreparedAction, validateSignedTransaction, type Prepared } from '../lib/wallet/client';
 
 const source = stellarConfig.members[0];
+
+test('loads actual Varial SDK methods rather than its dynamic-import wrapper', async () => {
+  const actual = await loadVarialProvider();
+  for (const method of ['isConnected', 'isAllowed', 'requestAccess', 'getAddress', 'getNetworkDetails', 'signTransaction'] as const) assert.equal(typeof actual[method], 'function', method);
+});
 function provider(overrides: Partial<VarialProvider> = {}): VarialProvider {
   return {
     isConnected: async () => ({ isConnected: true }), isAllowed: async () => ({ isAllowed: true }),
@@ -18,9 +24,16 @@ function provider(overrides: Partial<VarialProvider> = {}): VarialProvider {
 
 test('connects only to an available extension and testnet', async () => {
   assert.equal(await readVarial(provider(), true), source);
-  await assert.rejects(readVarial(provider({ isConnected: async () => ({ isConnected: false }) }), true), /Install or unlock/);
+  await assert.rejects(readVarial(provider({ isConnected: async () => ({ isConnected: false }) }), true), /did not respond/);
   assert.equal(await readVarial(provider({ isConnected: async () => ({ isConnected: false }) }), false), null);
   await assert.rejects(readVarial(provider({ getNetworkDetails: async () => ({ networkPassphrase: Networks.PUBLIC }) }), true), /Stellar Testnet/);
+});
+
+test('retries a delayed extension bridge before declaring it unavailable', async () => {
+  let checks = 0;
+  const p = provider({ isConnected: async () => ({ isConnected: ++checks >= 2 }) });
+  assert.equal(await readVarial(p, true), source);
+  assert.equal(checks, 2);
 });
 
 test('restores access silently without opening a permission popup', async () => {

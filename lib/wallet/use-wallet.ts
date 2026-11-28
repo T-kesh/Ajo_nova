@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchCircle, submitAction, waitForTransaction, type CircleState, type Submission } from './client';
 import { readVarial, signWithVarial } from './varial';
+import { loadVarialProvider } from './provider';
 import type { Method } from '../stellar/transaction';
 
 const preference = 'ajonova.varial.connected';
-const provider = () => import('@stellar/freighter-api');
+const provider = loadVarialProvider;
 const message = (error: unknown) => error instanceof Error ? error.message : 'Wallet request failed.';
 function remember(connected: boolean) { try { if (connected) localStorage.setItem(preference, 'true'); else localStorage.removeItem(preference); } catch { /* Storage is optional. */ } }
 
